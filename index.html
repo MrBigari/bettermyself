@@ -136,6 +136,7 @@
 
   /* ── Flash ── */
   .flash { background: #EAF3DE; color: #27500A; padding: 11px 14px; border-radius: var(--r-md); margin-bottom: 1rem; font-size: 14px; font-weight: 500; animation: fadeIn 0.2s ease; }
+  .flash.err { background: #FCEBEB; color: #791F1F; }
   @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
 
   /* ── Badge e metriche ── */
@@ -228,23 +229,51 @@ const LEVELS = [
 const XP = {Vittoria:50,Sconfitta:30,Insight:20};
 
 let C=[], user=null;
-let P={xp:0,streak:0,last_date:'',total:0};
+let P={xp:0,streak:0,total:0};  // calcolato dalle entries, vedi refreshStats()
 let E=[], CR={}, N={};  // N: mappa concept_id → array di note
 let todayConceptId=null;
-let UI={view:'today',logType:'Insight',flash:null,authTab:'login',authError:'',authSuccess:'',syncing:false,editing:false,filterTag:null,logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
+let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',loadedDay:null,filterTag:null,logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const lv = xp => LEVELS.find(l=>xp>=l.min&&xp<l.max)||LEVELS[4];
-const isoToday = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-};
-const todayStr = () => new Date().toDateString();
-// Data locale YYYY-MM-DD (evita gli sfasamenti UTC)
+// Data locale YYYY-MM-DD: unico formato data usato nell'app (niente UTC)
 const localKey = d => new Date(d).toLocaleDateString('sv-SE');
+const isoToday = () => localKey(new Date());
+const addDays = (key, n) => { const [y,m,d]=key.split('-').map(Number); return localKey(new Date(y,m-1,d+n)); };
 // Escape del testo scritto dall'utente prima di inserirlo nell'HTML
 const escHtml = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
-const loggedToday = () => E.some(e=>new Date(e.created_at).toDateString()===todayStr() && e.concept_id===todayConceptId);
+// Stringa sicura da passare a una funzione dentro onclick="..." (anche con apostrofi)
+const jsArg = s => escHtml(JSON.stringify(String(s)));
+// L'entry di oggi (al massimo una al giorno), indipendentemente dal concetto
+const todayEntry = () => E.find(e => localKey(e.created_at) === isoToday());
+const loggedToday = () => !!todayEntry();
+
+// XP, totale e streak si calcolano dalle entries: così non possono mai andare fuori sincrono
+function refreshStats(){
+  const days = new Set(E.map(e => localKey(e.created_at)));
+  let streak = 0, day = isoToday();
+  if(!days.has(day)) day = addDays(day, -1);   // se oggi non hai ancora scritto, lo streak di ieri è ancora vivo
+  while(days.has(day)){ streak++; day = addDays(day, -1); }
+  P = { xp: E.reduce((s,e) => s + (e.xp||0), 0), total: E.length, streak };
+}
+
+// Messaggio temporaneo (verde per successo, rosso per errore)
+function flash(msg, isErr=false, ms=3000){
+  UI.flash = msg; UI.flashErr = isErr; render();
+  clearTimeout(flash._t);
+  flash._t = setTimeout(() => { UI.flash = null; document.getElementById('flash-msg')?.remove(); }, ms);
+}
+
+// Bozza dell'entry: sopravvive a errori di rete, cambi tab e chiusura dell'app
+function loadDraft(){
+  try { const d = JSON.parse(localStorage.getItem('arena_draft')||'null'); UI.draft = (d && d.day===isoToday()) ? d.text : ''; } catch(e){ UI.draft = ''; }
+}
+window.setDraft = text => {
+  UI.draft = text;
+  try { text ? localStorage.setItem('arena_draft', JSON.stringify({day:isoToday(), text})) : localStorage.removeItem('arena_draft'); } catch(e){}
+};
+window.setNoteDraft = text => { UI.noteDraft = text; };
+window.setEditDraft = text => { UI.editDraft = text; };
 const typeColors = t => {
   if(t==='Vittoria') return {bg:'#EAF3DE',tx:'#27500A',br:'#C0DD97'};
   if(t==='Sconfitta') return {bg:'#FCEBEB',tx:'#791F1F',br:'#F7C1C1'};
@@ -260,47 +289,42 @@ const traduciErrore = msg => {
 
 // ─── Supabase data ────────────────────────────────────────────────────────────
 async function loadUserData(){
-  try {
-    const uid = user.id;
-    const {data:prof} = await sb.from('profiles').select('*').eq('id',uid).single();
-    if(prof) P = {xp:prof.xp||0, streak:prof.streak||0, last_date:prof.last_date||'', total:prof.total||0};
-    // Carica tutte le entries a blocchi da 1000 (limite massimo per singola richiesta Supabase)
-    E = [];
-    for(let from=0;;from+=1000){
-      const {data:page,error} = await sb.from('entries').select('*').eq('user_id',uid)
-        .order('created_at',{ascending:false}).range(from,from+999);
-      if(error){ console.error('entries load error:',error.message); break; }
-      E = E.concat(page||[]);
-      if(!page || page.length<1000) break;
-    }
-    const {data:reviews} = await sb.from('concept_reviews').select('*').eq('user_id',uid);
-    CR = {};
-    if(reviews) reviews.forEach(r => CR[r.concept_id] = r);
-    const {data:notes} = await sb.from('concept_notes').select('*').eq('user_id',uid).order('created_at',{ascending:true});
-    N = {};
-    if(notes) notes.forEach(n => { if(!N[n.concept_id]) N[n.concept_id]=[]; N[n.concept_id].push(n); });
-    const yest = new Date(); yest.setDate(yest.getDate()-1);
-    if(P.last_date && P.last_date!==todayStr() && P.last_date!==yest.toDateString()) P.streak = 0;
-    todayConceptId = await getTodayConcept();
-  } catch(err) {
-    console.error('loadUserData error:', err);
+  const uid = user.id;
+  // Entries: a blocchi da 1000 (limite di Supabase per richiesta). Se falliscono è un errore bloccante.
+  const all = [];
+  for(let from=0;;from+=1000){
+    const {data:page,error} = await sb.from('entries').select('*').eq('user_id',uid)
+      .order('created_at',{ascending:false}).range(from,from+999);
+    if(error) throw new Error('Caricamento entries: '+error.message);
+    all.push(...(page||[]));
+    if(!page || page.length<1000) break;
   }
-}
-async function saveProfile(){
-  await sb.from('profiles').upsert({id:user.id,xp:P.xp,streak:P.streak,last_date:P.last_date,total:P.total,updated_at:new Date().toISOString()});
+  E = all;
+  refreshStats();
+  const {data:reviews,error:er} = await sb.from('concept_reviews').select('*').eq('user_id',uid);
+  if(er) console.error('concept_reviews:', er.message);
+  CR = {};
+  (reviews||[]).forEach(r => CR[r.concept_id] = r);
+  const {data:notes,error:en} = await sb.from('concept_notes').select('*').eq('user_id',uid).order('created_at',{ascending:true});
+  if(en) console.error('concept_notes:', en.message);
+  N = {};
+  (notes||[]).forEach(n => { (N[n.concept_id] ||= []).push(n); });
+  loadDraft();
+  todayConceptId = await getTodayConcept();
+  UI.loadedDay = isoToday();
 }
 async function saveEntry(entry){
-  const {data} = await sb.from('entries').insert({user_id:user.id,concept_id:entry.cid,type:entry.type,text:entry.text,xp:entry.xp}).select().single();
-  return data;
+  return await sb.from('entries').insert({user_id:user.id,concept_id:entry.cid,type:entry.type,text:entry.text,xp:entry.xp}).select().single();
 }
 async function saveConceptNote(conceptId, text){
-  const {data} = await sb.from('concept_notes').insert({user_id:user.id,concept_id:conceptId,text}).select().single();
-  if(data){ if(!N[conceptId]) N[conceptId]=[]; N[conceptId].push(data); }
-  return data;
+  const {data,error} = await sb.from('concept_notes').insert({user_id:user.id,concept_id:conceptId,text}).select().single();
+  if(data) (N[conceptId] ||= []).push(data);
+  return error;
 }
 async function deleteConceptNote(noteId, conceptId){
-  await sb.from('concept_notes').delete().eq('id',noteId);
-  if(N[conceptId]) N[conceptId] = N[conceptId].filter(n=>n.id!==noteId);
+  const {error} = await sb.from('concept_notes').delete().eq('id',noteId);
+  if(!error && N[conceptId]) N[conceptId] = N[conceptId].filter(n=>n.id!==noteId);
+  return error;
 }
 
 // ─── Spaced repetition ────────────────────────────────────────────────────────
@@ -309,7 +333,8 @@ async function getTodayConcept(){
   try {
     const {data:existing} = await sb.from('daily_log')
       .select('concept_id').eq('user_id',user.id).eq('date',today).maybeSingle();
-    if(existing) return existing.concept_id;
+    const exists = id => C.some(c => c.id === id);
+    if(existing && exists(existing.concept_id)) return existing.concept_id;
 
     const {data:recentLog} = await sb.from('daily_log')
       .select('concept_id,date').eq('user_id',user.id)
@@ -320,10 +345,12 @@ async function getTodayConcept(){
     // Ultimi 30 giorni: usato per escludere i freschi
     const last30 = new Set((recentLog||[]).map(r=>r.concept_id));
 
-    const reviewedIds = new Set(Object.keys(CR).map(Number));
+    // Solo i ripassi di concetti ancora presenti in concepts.json
+    const validCR = Object.values(CR).filter(r => exists(r.concept_id));
+    const reviewedIds = new Set(validCR.map(r => r.concept_id));
 
     // Priorità 1: dovuti E non visti negli ultimi 3 giorni
-    const dueFresh = Object.values(CR)
+    const dueFresh = validCR
       .filter(r => r.next_review <= today && !last3.has(r.concept_id))
       .sort((a,b) => a.next_review.localeCompare(b.next_review));
 
@@ -334,12 +361,12 @@ async function getTodayConcept(){
     const shownUnseen = C.filter(c => !reviewedIds.has(c.id) && last30.has(c.id));
 
     // Priorità 4: dovuti anche se visti di recente (fallback)
-    const dueAll = Object.values(CR)
+    const dueAll = validCR
       .filter(r => r.next_review <= today)
       .sort((a,b) => a.next_review.localeCompare(b.next_review));
 
     // Priorità 5: tutti i recensiti, dal più "vecchio"
-    const allReviewed = Object.values(CR)
+    const allReviewed = [...validCR]
       .sort((a,b) => a.next_review.localeCompare(b.next_review));
 
     let conceptId;
@@ -378,7 +405,7 @@ async function updateConceptReview(conceptId, type){
     else                       newInterval = 1;
     const nextDate = new Date();
     nextDate.setDate(nextDate.getDate() + newInterval);
-    const nextReview = `${nextDate.getFullYear()}-${String(nextDate.getMonth()+1).padStart(2,'0')}-${String(nextDate.getDate()).padStart(2,'0')}`;
+    const nextReview = localKey(nextDate);
     const record = {user_id:user.id, concept_id:conceptId, next_review:nextReview, interval_days:newInterval, review_count:prevCount+1};
     const {error} = await sb.from('concept_reviews').upsert(record);
     if(error) console.error('concept_reviews error:', error.message, error.code);
@@ -398,7 +425,8 @@ function render(){
   if(!user){ root.innerHTML=renderAuth(); return; }
   if(!C.length){ root.innerHTML=`<div class="wrap"><div class="loading-screen"><div class="spinner"></div><span>Caricamento concetti...</span></div></div>`; return; }
 
-  const concept=C.find(c=>c.id===todayConceptId)||C[0], level=lv(P.xp);
+  const te=todayEntry();
+  const concept=C.find(c=>c.id===(te?te.concept_id:todayConceptId))||C[0], level=lv(P.xp);
   const pct=Math.min(100,Math.round(((P.xp-level.min)/(level.max-level.min))*100));
   // Concetti esplorati = con almeno una entry
   const exploredCount = new Set(E.map(e=>e.concept_id)).size;
@@ -435,7 +463,7 @@ function render(){
   views.forEach(([k,icon,l])=>h+=`<button class="nb${UI.view===k?' on':''}" onclick="sv('${k}')"><span class="nb-icon">${icon}</span><span class="nb-label">${l}</span></button>`);
   h+=`</nav>`;
   h+=`<div class="sync-badge">${UI.syncing?'⟳ Salvataggio in corso...':''}</div>`;
-  if(UI.flash) h+=`<div class="flash" id="flash-msg">${UI.flash}</div>`;
+  if(UI.flash) h+=`<div class="flash${UI.flashErr?' err':''}" id="flash-msg" role="status">${escHtml(UI.flash)}</div>`;
 
   if(UI.view==='today') h+=viewToday(concept);
   else if(UI.view==='library') h+=viewLibrary();
@@ -446,20 +474,15 @@ function render(){
 }
 
 function renderAuth(){
-  const isLogin=UI.authTab==='login';
   return `<div class="auth-wrap">
     <p class="auth-wordmark">The Arena</p>
     <p class="auth-sub">Il tuo spazio di pratica quotidiana</p>
-    <div class="auth-tabs">
-      <button class="auth-tab${isLogin?' on':''}" onclick="setAuthTab('login')">Accedi</button>
-      <button class="auth-tab${!isLogin?' on':''}" onclick="setAuthTab('signup')">Registrati</button>
-    </div>
-    ${UI.authError?`<div class="auth-error">${UI.authError}</div>`:''}
-    ${UI.authSuccess?`<div class="auth-success">${UI.authSuccess}</div>`:''}
-    <div class="field"><label>Email</label><input type="email" id="auth-email" placeholder="tu@email.com"></div>
-    <div class="field"><label>Password</label><input type="password" id="auth-pw" placeholder="••••••••" onkeydown="if(event.key==='Enter')authSubmit()"></div>
-    <button class="btn-main" onclick="authSubmit()" style="width:100%;margin-top:6px">${isLogin?"Entra nell'Arena":'Crea account'}</button>
-    ${isLogin?`<p style="font-size:12px;color:var(--hint);text-align:center;margin-top:14px"><button onclick="resetPassword()" style="background:none;border:none;cursor:pointer;color:var(--hint);text-decoration:underline;font-family:var(--font-body);font-size:12px">Password dimenticata?</button></p>`:''}
+    ${UI.authError?`<div class="auth-error">${escHtml(UI.authError)}</div>`:''}
+    ${UI.authSuccess?`<div class="auth-success">${escHtml(UI.authSuccess)}</div>`:''}
+    <div class="field"><label for="auth-email">Email</label><input type="email" id="auth-email" autocomplete="username" placeholder="tu@email.com"></div>
+    <div class="field"><label for="auth-pw">Password</label><input type="password" id="auth-pw" autocomplete="current-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')authSubmit()"></div>
+    <button class="btn-main" onclick="authSubmit()" style="width:100%;margin-top:6px">Entra nell'Arena</button>
+    <p style="font-size:12px;color:var(--hint);text-align:center;margin-top:14px"><button onclick="resetPassword()" style="background:none;border:none;cursor:pointer;color:var(--hint);text-decoration:underline;font-family:var(--font-body);font-size:12px">Password dimenticata?</button></p>
   </div>`;
 }
 
@@ -479,7 +502,7 @@ function viewToday(c){
   </div>`;
 
   if(loggedToday() && !UI.editing){
-    const entry=E.find(e=>new Date(e.created_at).toDateString()===todayStr());
+    const entry=todayEntry();
     const col=typeColors(entry.type);
     h+=`<div class="card">
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
@@ -495,7 +518,7 @@ function viewToday(c){
       <button onclick="sv('library')" style="background:none;border:none;cursor:pointer;color:#1A1A18;font-size:13px;text-decoration:underline;font-family:var(--font-body)">Esplora la libreria</button></p>`;
 
   } else if(loggedToday() && UI.editing){
-    const entry=E.find(e=>new Date(e.created_at).toDateString()===todayStr());
+    const entry=todayEntry();
     const types=['Vittoria','Sconfitta','Insight'];
     // pre-select current type
     const currentType=UI.editType||entry.type;
@@ -506,10 +529,10 @@ function viewToday(c){
           return `<button class="type-btn" data-tp="${tp}" onclick="setEditType('${tp}')" style="${isOn?`background:${col.bg};color:${col.tx};border-color:${col.br};font-weight:500`:''}">${tp}</button>`;
         }).join('')}
       </div>
-      <textarea id="edit-txt" placeholder="Modifica la tua riflessione...">${escHtml(entry.text)}</textarea>
+      <textarea id="edit-txt" oninput="setEditDraft(this.value)" placeholder="Modifica la tua riflessione...">${escHtml(UI.editDraft ?? entry.text)}</textarea>
       <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
         <button onclick="cancelEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:14px;padding:9px 16px;border-radius:var(--r-md);font-family:var(--font-body)">Annulla</button>
-        <button class="btn-main" style="width:auto" onclick="saveEdit()">Salva modifiche</button>
+        <button class="btn-main" style="width:auto" onclick="saveEdit()" ${UI.syncing?'disabled':''}>${UI.syncing?'Salvataggio…':'Salva modifiche'}</button>
       </div>
     </div>`;
 
@@ -522,9 +545,9 @@ function viewToday(c){
           return `<button class="type-btn" data-tp="${tp}" onclick="stype('${tp}')" style="${isOn?`background:${col.bg};color:${col.tx};border-color:${col.br};font-weight:500`:''}">${tp} <span style="font-size:11px;opacity:0.7">+${XP[tp]}</span></button>`;
         }).join('')}
       </div>
-      <textarea id="log-txt" placeholder="Descrivi un episodio, una riflessione, un errore o un successo collegato a questo concetto..."></textarea>
+      <textarea id="log-txt" oninput="setDraft(this.value)" placeholder="Descrivi un episodio, una riflessione, un errore o un successo collegato a questo concetto...">${escHtml(UI.draft)}</textarea>
       <div style="margin-top:10px;display:flex;justify-content:flex-end">
-        <button class="btn-main" style="width:auto" onclick="submitEntry()">Registra nel diario</button>
+        <button class="btn-main" style="width:auto" onclick="submitEntry()" ${UI.syncing?'disabled':''}>${UI.syncing?'Salvataggio…':'Registra nel diario'}</button>
       </div>
     </div>`;
   }
@@ -554,10 +577,10 @@ function renderNotesSection(conceptId){
   });
   // Form aggiunta nota
   if(isOpen){
-    h+=`<textarea id="note-txt" placeholder="Scrivi una nota, un collegamento, un pensiero su questo concetto..." style="min-height:75px"></textarea>
+    h+=`<textarea id="note-txt" oninput="setNoteDraft(this.value)" placeholder="Scrivi una nota, un collegamento, un pensiero su questo concetto..." style="min-height:75px">${escHtml(UI.noteDraft)}</textarea>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
       <button onclick="closeNote()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:13px;padding:8px 14px;border-radius:var(--r-md);font-family:var(--font-body)">Annulla</button>
-      <button class="btn-main" style="width:auto" onclick="submitNote(${conceptId})">Salva nota</button>
+      <button class="btn-main" style="width:auto" onclick="submitNote(${conceptId})" ${UI.syncing?'disabled':''}>Salva nota</button>
     </div>`;
   }
   h+=`</div>`;
@@ -580,7 +603,7 @@ function viewLibrary(){
   h += `<button class="tag-filter${!UI.filterTag?' on':''}" onclick="setTagFilter(null)">Tutti (${C.length})</button>`;
   allTags.forEach(tag => {
     const cnt = C.filter(c=>c.tags.includes(tag)).length;
-    h += `<button class="tag-filter${UI.filterTag===tag?' on':''}" onclick="setTagFilter('${tag}')">${tag} (${cnt})</button>`;
+    h += `<button class="tag-filter${UI.filterTag===tag?' on':''}" onclick="setTagFilter(${jsArg(tag)})">${escHtml(tag)} (${cnt})</button>`;
   });
   h += `</div></div>`;
 
@@ -615,7 +638,7 @@ function viewLibrary(){
           ${!isToday && !alreadyLoggedToday ? `<button onclick="trainOnConcept(${c.id})" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap">Allenami →</button>` : ''}
         </div>
         <p style="font-size:13px;line-height:1.7;margin-bottom:8px">${c.d}</p>
-        <div style="margin-bottom:${(N[c.id]&&N[c.id].length)||UI.noteOpen===c.id?'10px':'0'}">${c.tags.map(t=>`<span class="tag" style="cursor:pointer" onclick="setTagFilter('${t}')">${t}</span>`).join('')}</div>
+        <div style="margin-bottom:${(N[c.id]&&N[c.id].length)||UI.noteOpen===c.id?'10px':'0'}">${c.tags.map(t=>`<span class="tag" style="cursor:pointer" onclick="setTagFilter(${jsArg(t)})">${escHtml(t)}</span>`).join('')}</div>
         ${renderNotesSection(c.id)}
       </div>`;
     });
@@ -718,13 +741,9 @@ function viewLog(){
 
 // ─── Stats helpers ────────────────────────────────────────────────────────────
 function calcLongestStreak(){
-  if(!E.length) return 0;
-  const days=[...new Set(E.map(e=>new Date(e.created_at).toDateString()))].map(d=>new Date(d)).sort((a,b)=>a-b);
-  let max=1,cur=1;
-  for(let i=1;i<days.length;i++){
-    const diff=(days[i]-days[i-1])/(1000*60*60*24);
-    if(Math.round(diff)===1){cur++;max=Math.max(max,cur);}else cur=1;
-  }
+  const days=[...new Set(E.map(e=>localKey(e.created_at)))].sort();
+  let max=0,cur=0,prev=null;
+  days.forEach(d=>{ cur = (prev && addDays(prev,1)===d) ? cur+1 : 1; max=Math.max(max,cur); prev=d; });
   return max;
 }
 
@@ -929,7 +948,6 @@ function viewStats(){
 
 // ─── Azioni ───────────────────────────────────────────────────────────────────
 window.sv=v=>{UI.view=v;UI.flash=null;render();};
-window.setAuthTab=t=>{UI.authTab=t;UI.authError='';UI.authSuccess='';render();};
 window.stype=t=>{
   UI.logType=t;
   document.querySelectorAll('[data-tp]').forEach(btn=>{
@@ -944,14 +962,8 @@ window.authSubmit=async()=>{
   const pw=document.getElementById('auth-pw')?.value;
   if(!email||!pw){UI.authError='Inserisci email e password.';render();return;}
   UI.authError='';UI.authSuccess='';
-  if(UI.authTab==='login'){
-    const {error}=await sb.auth.signInWithPassword({email,password:pw});
-    if(error){UI.authError=traduciErrore(error.message);render();}
-  } else {
-    const {error}=await sb.auth.signUp({email,password:pw});
-    if(error){UI.authError=traduciErrore(error.message);render();}
-    else{UI.authSuccess='Account creato! Controlla la tua email per confermare, poi accedi.';UI.authTab='login';render();}
-  }
+  const {error}=await sb.auth.signInWithPassword({email,password:pw});
+  if(error){UI.authError=traduciErrore(error.message);render();}
 };
 
 window.resetPassword=async()=>{
@@ -963,31 +975,31 @@ window.resetPassword=async()=>{
 
 window.logout=async()=>{
   await sb.auth.signOut();
-  user=null;P={xp:0,streak:0,last_date:'',total:0};E=[];UI.view='today';render();
+  user=null;P={xp:0,streak:0,total:0};E=[];CR={};N={};UI.view='today';render();
 };
 
 window.submitEntry=async()=>{
+  if(UI.syncing) return;                       // niente doppi tocchi
   const ta=document.getElementById('log-txt');
   const text=ta?.value?.trim();
   if(!text){if(ta){ta.style.borderColor='#E24B4A';setTimeout(()=>ta.style.borderColor='',1500);}return;}
-  const today=todayStr(), yest=new Date();
-  yest.setDate(yest.getDate()-1);
-  if(P.last_date===yest.toDateString()) P.streak+=1;
-  else if(P.last_date!==today) P.streak=1;
-  P.last_date=today;
-  const xpGain=XP[UI.logType];
-  P.xp+=xpGain; P.total+=1;
+  if(loggedToday()) return flash("Hai già registrato un'entry oggi.", true);
+  const type=UI.logType, xpGain=XP[type], conceptId=todayConceptId;
+  setDraft(ta.value);
   UI.syncing=true; render();
-  const [saved]=await Promise.all([
-    saveEntry({cid:todayConceptId,type:UI.logType,text,xp:xpGain}),
-    saveProfile(),
-    updateConceptReview(todayConceptId, UI.logType)
-  ]);
-  if(saved) E.unshift(saved);
+  const {data:saved,error}=await saveEntry({cid:conceptId,type,text,xp:xpGain});
   UI.syncing=false;
-  UI.flash=`+${xpGain} XP — ${UI.logType} registrata! Streak: ${P.streak} giorni.`;
-  render();
-  setTimeout(()=>{UI.flash=null;const f=document.getElementById('flash-msg');if(f)f.remove();},3500);
+  if(error){
+    if(error.code==='23505'){                  // vincolo del database: una entry al giorno
+      try{ await loadUserData(); }catch(e){}
+      return flash("Avevi già registrato un'entry oggi, forse da un altro dispositivo.", true, 5000);
+    }
+    console.error('saveEntry:', error.message);
+    return flash('Salvataggio non riuscito. Controlla la connessione e riprova: il testo non è andato perso.', true, 6000);
+  }
+  E.unshift(saved); refreshStats(); setDraft('');
+  await updateConceptReview(conceptId, type);  // il ripasso si aggiorna solo se l'entry è stata salvata
+  flash(`+${xpGain} XP — ${type} registrata! Streak: ${P.streak} giorni.`, false, 3500);
 };
 
 window.updateLogSearch=val=>{
@@ -999,24 +1011,26 @@ window.updateLogSearch=val=>{
   }
 };
 
-window.openNote=conceptId=>{ UI.noteOpen=conceptId; render(); setTimeout(()=>document.getElementById('note-txt')?.focus(),50); };
-window.closeNote=()=>{ UI.noteOpen=null; render(); };
+window.openNote=conceptId=>{ UI.noteOpen=conceptId; UI.noteDraft=''; render(); setTimeout(()=>document.getElementById('note-txt')?.focus(),50); };
+window.closeNote=()=>{ UI.noteOpen=null; UI.noteDraft=''; render(); };
 
 window.submitNote=async(conceptId)=>{
+  if(UI.syncing) return;
   const ta=document.getElementById('note-txt');
   const text=ta?.value?.trim();
   if(!text){ if(ta){ta.style.borderColor='#E24B4A'; setTimeout(()=>ta.style.borderColor='',1500);} return; }
-  UI.syncing=true; render();
-  await saveConceptNote(conceptId, text);
-  UI.syncing=false; UI.noteOpen=null;
-  UI.flash='Nota salvata.';
-  render();
-  setTimeout(()=>{UI.flash=null; const f=document.getElementById('flash-msg'); if(f)f.remove();},2500);
+  UI.noteDraft=ta.value; UI.syncing=true; render();
+  const error=await saveConceptNote(conceptId, text);
+  UI.syncing=false;
+  if(error){ console.error('note:',error.message); return flash('Nota non salvata. Controlla la connessione e riprova.', true, 5000); }
+  UI.noteOpen=null; UI.noteDraft='';
+  flash('Nota salvata.', false, 2500);
 };
 
 window.deleteNote=async(noteId,conceptId)=>{
   if(!confirm('Eliminare questa nota?')) return;
-  await deleteConceptNote(noteId, conceptId);
+  const error=await deleteConceptNote(noteId, conceptId);
+  if(error) return flash('Non sono riuscito a eliminare la nota. Riprova.', true, 4000);
   render();
 };
 
@@ -1032,7 +1046,8 @@ window.randomConcept=async()=>{
   if(!pool.length) pool = C.filter(c => c.id !== todayConceptId); // fallback
   if(!pool.length) return;
   const pick = pool[Math.floor(Math.random() * pool.length)];
-  await sb.from('daily_log').upsert({user_id:user.id, date:isoToday(), concept_id:pick.id});
+  const {error} = await sb.from('daily_log').upsert({user_id:user.id, date:isoToday(), concept_id:pick.id});
+  if(error) return flash('Non sono riuscito a cambiare concetto. Riprova.', true, 4000);
   todayConceptId = pick.id;
   render();
 };
@@ -1076,30 +1091,30 @@ window.exportCSV=()=>{
 window.trainOnConcept=async(conceptId)=>{
   if(loggedToday()) return;
   const today=isoToday();
-  await sb.from('daily_log').upsert({user_id:user.id, date:today, concept_id:conceptId});
+  const {error}=await sb.from('daily_log').upsert({user_id:user.id, date:today, concept_id:conceptId});
+  if(error) return flash('Non sono riuscito a cambiare concetto. Riprova.', true, 4000);
   todayConceptId=conceptId;
   UI.view='today'; UI.flash=null;
   render();
 };
 
 window.resetAll=async()=>{
-  if(!confirm('Sei sicuro? Tutti i dati verranno eliminati permanentemente.')) return;
-  await Promise.all([
-    sb.from('entries').delete().eq('user_id',user.id),
-    sb.from('daily_log').delete().eq('user_id',user.id),
-    sb.from('concept_reviews').delete().eq('user_id',user.id),
-  ]);
-  P={xp:0,streak:0,last_date:'',total:0}; E=[]; CR={}; todayConceptId=null;
-  await saveProfile();
-  todayConceptId=await getTodayConcept();
-  render();
+  if(!confirm('Sei sicuro? Entries, note e progressi verranno eliminati permanentemente.')) return;
+  UI.syncing=true; render();
+  const res=await Promise.all(['entries','daily_log','concept_reviews','concept_notes']
+    .map(t=>sb.from(t).delete().eq('user_id',user.id)));
+  const failed=res.some(r=>r.error);
+  setDraft('');
+  try{ await loadUserData(); }catch(e){ console.error(e); }
+  UI.syncing=false;
+  flash(failed?'Reset incompleto: alcuni dati non sono stati cancellati. Riprova.':'Tutti i dati sono stati cancellati.', failed, 4000);
 };
 
 window.startEdit=()=>{
-  const entry=E.find(e=>new Date(e.created_at).toDateString()===todayStr());
-  UI.editing=true; UI.editType=entry?.type||'Insight'; render();
+  const entry=todayEntry();
+  UI.editing=true; UI.editType=entry?.type||'Insight'; UI.editDraft=null; render();
 };
-window.cancelEdit=()=>{ UI.editing=false; UI.editType=null; render(); };
+window.cancelEdit=()=>{ UI.editing=false; UI.editType=null; UI.editDraft=null; render(); };
 window.setEditType=t=>{
   UI.editType=t;
   document.querySelectorAll('[data-tp]').forEach(btn=>{
@@ -1109,26 +1124,23 @@ window.setEditType=t=>{
   });
 };
 window.saveEdit=async()=>{
+  if(UI.syncing) return;
   const ta=document.getElementById('edit-txt');
   const text=ta?.value?.trim();
   if(!text){if(ta){ta.style.borderColor='#E24B4A';setTimeout(()=>ta.style.borderColor='',1500);}return;}
-  const entry=E.find(e=>new Date(e.created_at).toDateString()===todayStr());
+  const entry=todayEntry();
   if(!entry) return;
   const newType=UI.editType||entry.type;
-  // aggiusta XP: rimuovi vecchio, aggiungi nuovo
-  const xpDiff=XP[newType]-entry.xp;
-  UI.syncing=true; render();
-  await sb.from('entries').update({type:newType,text}).eq('id',entry.id);
-  // aggiorna stato locale
+  UI.editDraft=ta.value; UI.syncing=true; render();
+  // prima l'XP modificato non veniva salvato su Supabase: ora sì
+  const {error}=await sb.from('entries').update({type:newType,text,xp:XP[newType]}).eq('id',entry.id);
+  UI.syncing=false;
+  if(error){ console.error('saveEdit:',error.message); return flash('Modifica non salvata. Controlla la connessione e riprova.', true, 5000); }
   entry.type=newType; entry.text=text; entry.xp=XP[newType];
-  P.xp+=xpDiff;
-  await saveProfile();
-  UI.syncing=false; UI.editing=false; UI.editType=null;
-  UI.flash='Entry aggiornata.';
-  render();
-  setTimeout(()=>{UI.flash=null;const f=document.getElementById('flash-msg');if(f)f.remove();},3000);
+  refreshStats();
+  UI.editing=false; UI.editType=null; UI.editDraft=null;
+  flash('Entry aggiornata.', false, 3000);
 };
-
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 let _booting = false;
@@ -1157,13 +1169,13 @@ async function boot(){
         // Evita il reload se è lo stesso utente già caricato
         if(incoming && incoming.id !== user?.id){
           user = incoming;
-          await loadUserData();
-          render();
+          try{ await loadUserData(); render(); }
+          catch(err){ console.error(err); flash('Errore nel caricamento dei dati. Ricarica la pagina.', true, 8000); }
         }
       } else if(event === 'SIGNED_OUT'){
         user = null;
-        P = {xp:0,streak:0,last_date:'',total:0};
-        E = []; CR = {}; todayConceptId = null;
+        P = {xp:0,streak:0,total:0};
+        E = []; CR = {}; N = {}; todayConceptId = null;
         UI.view = 'today';
         render();
       }
@@ -1182,6 +1194,13 @@ async function boot(){
 
   _booting = false;
 }
+
+// Se l'app resta aperta oltre la mezzanotte (tipico con la PWA), al rientro ricarica il nuovo giorno
+document.addEventListener('visibilitychange', async () => {
+  if(document.visibilityState!=='visible' || !user || UI.syncing || UI.loadedDay===isoToday()) return;
+  try{ await loadUserData(); UI.editing=false; render(); }
+  catch(err){ console.error(err); flash('Impossibile aggiornare i dati del nuovo giorno. Ricarica la pagina.', true, 6000); }
+});
 
 // ─── PWA ──────────────────────────────────────────────────────────────────────
 let _installPrompt=null;
