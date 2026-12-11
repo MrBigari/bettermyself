@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="text-scale" content="scale">
 <!-- PWA: installabile sulla schermata home -->
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#FAF9F6">
@@ -26,14 +27,17 @@
 <style>
   :root {
     --bg: #FAF9F6; --surface: #FFFFFF; --surface-2: #F1EFE8;
-    --border: rgba(0,0,0,0.1); --border-md: rgba(0,0,0,0.18);
-    --text: #1A1A18; --muted: #6B6A65; --hint: #A09F9A; --accent: #1A1A18;
+    --border: rgba(0,0,0,0.1); --border-md: #8E8C86;   /* bordi di campi e bottoni: contrasto 3:1 */
+    --text: #1A1A18; --muted: #6B6A65; --hint: #6B6A65;   /* il vecchio grigio chiaro (2,5:1) non era leggibile */ --accent: #1A1A18;
     --r-md: 8px; --r-lg: 14px;
     --font-body: 'DM Sans', sans-serif;
     --font-display: 'EB Garamond', Georgia, serif;
     --nav-h: 60px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  /* iPhone: la base del testo segue "Dimensioni testo" delle Impostazioni (Dynamic Type) */
+  /* solo su iPhone/iPad (-webkit-touch-callout esiste solo lì): su Safari per Mac la base sarebbe 13px */
+  @supports (font: -apple-system-body) and (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
   html, body { background: var(--bg); min-height: 100vh; font-family: var(--font-body); color: var(--text); line-height: 1.6; }
 
   /* ── Layout ── */
@@ -44,43 +48,44 @@
 
   /* ── Auth ── */
   .auth-wrap { max-width: 380px; margin: 0 auto; padding: 3rem 1.25rem 2rem; }
-  .auth-wordmark { font-family: var(--font-display); font-size: 28px; font-weight: 400; text-align: center; margin-bottom: 6px; }
-  .auth-sub { font-size: 13px; color: var(--muted); text-align: center; margin-bottom: 2rem; }
+  .auth-wordmark { font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; text-align: center; margin-bottom: 6px; }
+  .auth-sub { font-size: 0.8125rem; color: var(--muted); text-align: center; margin-bottom: 2rem; }
   .auth-tabs { display: flex; border-bottom: 0.5px solid var(--border); margin-bottom: 1.5rem; }
-  .auth-tab { flex: 1; background: none; border: none; border-bottom: 2px solid transparent; padding: 12px; cursor: pointer; font-size: 14px; font-family: var(--font-body); color: var(--muted); transition: all 0.15s; min-height: 44px; }
+  .auth-tab { flex: 1; background: none; border: none; border-bottom: 2px solid transparent; padding: 12px; cursor: pointer; font-size: 0.875rem; font-family: var(--font-body); color: var(--muted); transition: all 0.15s; min-height: 44px; }
   .auth-tab.on { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
   .field { margin-bottom: 14px; }
-  .field label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.08em; }
+  .field label { display: block; font-size: 0.75rem; font-weight: 500; color: var(--muted); margin-bottom: 5px; text-transform: uppercase; letter-spacing: 0.08em; }
   /* 16px previene lo zoom automatico su iOS */
-  .field input { width: 100%; padding: 12px; border: 0.5px solid var(--border-md); border-radius: var(--r-md); font-family: var(--font-body); font-size: 16px; background: var(--bg); color: var(--text); outline: none; transition: border-color 0.15s; min-height: 44px; }
+  .field input { width: 100%; padding: 12px; border: 0.5px solid var(--border-md); border-radius: var(--r-md); font-family: var(--font-body); font-size: 1rem; background: var(--bg); color: var(--text); outline: none; transition: border-color 0.15s; min-height: 44px; }
   .field input:focus { border-color: var(--accent); }
-  .auth-error { background: #FCEBEB; color: #791F1F; border-radius: var(--r-md); padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
-  .auth-success { background: #EAF3DE; color: #27500A; border-radius: var(--r-md); padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
+  .auth-error { background: #FCEBEB; color: #791F1F; border-radius: var(--r-md); padding: 10px 14px; font-size: 0.8125rem; margin-bottom: 14px; }
+  .auth-success { background: #EAF3DE; color: #27500A; border-radius: var(--r-md); padding: 10px 14px; font-size: 0.8125rem; margin-bottom: 14px; }
 
   /* ── Wordmark ── */
   /* Barra superiore compatta: nome a sinistra, streak e livello a destra, barra XP sotto */
   .topbar { display:block; width:100%; background:none; border:none; padding:0; margin-bottom:1.1rem; cursor:pointer; text-align:left; font:inherit; color:inherit; }
-  .topbar-row { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px; }
-  .topbar-name { font-family:var(--font-display); font-size:13px; letter-spacing:0.2em; text-transform:uppercase; color:var(--muted); white-space:nowrap; }
-  .topbar-stats { display:flex; align-items:center; gap:6px; min-width:0; }
-  .chip { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:20px; background:var(--surface-2); font-size:12px; color:var(--text); white-space:nowrap; }
-  .chip.dim { opacity:0.5; }
+  .topbar-row { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 12px; margin-bottom:10px; }
+  .topbar-name { font-family:var(--font-display); font-size:0.8125rem; letter-spacing:0.2em; text-transform:uppercase; color:var(--muted); white-space:nowrap; }
+  .topbar-stats { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:6px; min-width:0; margin-left:auto; }
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:20px; background:var(--surface-2); font-size:0.75rem; color:var(--text); white-space:nowrap; }
+  .chip.dim { color: var(--muted); }
+  .chip.dim .flame { filter: grayscale(1); opacity: 0.8; }
   .chip strong { font-weight:500; }
   .topbar-bar { height:3px; background:var(--surface-2); border-radius:2px; overflow:hidden; }
   .topbar-bar > div { height:3px; background:var(--accent); border-radius:2px; transition:width 0.4s ease; }
-  .wordmark { font-family: var(--font-display); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; }
-  .logout-btn { background: none; border: none; cursor: pointer; font-size: 12px; color: var(--hint); text-decoration: underline; font-family: var(--font-body); padding: 4px 0; min-height: 44px; display: flex; align-items: center; }
+  .wordmark { font-family: var(--font-display); font-size: 0.8125rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; }
+  .logout-btn { background: none; border: none; cursor: pointer; font-size: 0.75rem; color: var(--hint); text-decoration: underline; font-family: var(--font-body); padding: 4px 0; min-height: 44px; display: flex; align-items: center; }
 
   /* ── Header XP/Streak ── */
   .header { display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 1.25rem; border-bottom: 0.5px solid var(--border); margin-bottom: 1.25rem; }
-  .level-name { font-family: var(--font-display); font-size: 22px; font-weight: 400; line-height: 1.2; margin-bottom: 3px; }
-  .xp-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .level-name { font-family: var(--font-display); font-size: 1.375rem; font-weight: 400; line-height: 1.2; margin-bottom: 3px; }
+  .xp-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 8px; }
   .progress-bar { width: 140px; height: 3px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
   .progress-fill { height: 3px; background: var(--accent); border-radius: 2px; transition: width 0.4s ease; }
-  .progress-hint { font-size: 11px; color: var(--hint); margin-top: 5px; }
+  .progress-hint { font-size: 0.75rem; color: var(--hint); margin-top: 5px; }
   .streak-block { text-align: right; }
-  .streak-num { font-family: var(--font-display); font-size: 28px; font-weight: 400; line-height: 1; }
-  .streak-label { font-size: 11px; color: var(--muted); }
+  .streak-num { font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; line-height: 1; }
+  .streak-label { font-size: 0.75rem; color: var(--muted); }
 
   /* ── Bottom nav (sostituisce quella in cima su mobile) ── */
   .nav {
@@ -96,12 +101,12 @@
     flex: 1; background: none; border: none;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 3px; cursor: pointer;
-    font-size: 10px; font-family: var(--font-body);
+    font-size: 0.75rem; font-family: var(--font-body);
     color: var(--hint); transition: color 0.15s;
     padding: 8px 4px; min-height: 44px;
   }
-  .nb .nb-icon { font-size: 20px; line-height: 1; }
-  .nb .nb-label { font-size: 10px; }
+  .nb .nb-icon { font-size: 1.25rem; line-height: 1; }
+  .nb .nb-label { font-size: 0.6875rem; }
   .nb.on { color: var(--text); }
   .nb.on .nb-icon { transform: scale(1.1); }
 
@@ -109,24 +114,25 @@
   .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r-lg); padding: 1.1rem; margin-bottom: 10px; }
   .title-link { background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
   .title-link:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .back-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 13px; font-family: var(--font-body); padding: 6px 0; margin-bottom: 8px; min-height: 36px; }
+  .back-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 0.8125rem; font-family: var(--font-body); padding: 6px 0; margin-bottom: 8px; min-height: 36px; }
   .timeline { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 10px; }
   .timeline span { width: 14px; height: 14px; border-radius: 3px; }
-  .link-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 12px; font-family: var(--font-body); padding: 6px 2px; min-height: 32px; white-space: nowrap; }
+  .link-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 0.75rem; font-family: var(--font-body); padding: 6px 2px; min-height: 32px; white-space: nowrap; }
   .link-btn:hover { color: var(--text); text-decoration: underline; }
   .note-item { border-left: 2px solid var(--border-md); padding: 8px 12px; margin-bottom: 8px; }
-  .tag { display: inline-block; padding: 2px 9px; background: var(--surface-2); color: var(--muted); border-radius: 10px; font-size: 11px; margin: 2px 2px 2px 0; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  .tag { display: inline-block; padding: 2px 9px; background: var(--surface-2); color: var(--muted); border-radius: 10px; font-size: 0.75rem; margin: 2px 2px 2px 0; }
 
   /* ── Concetto del giorno ── */
   .challenge-block { background: var(--surface-2); border-radius: var(--r-md); padding: 12px 14px; border-left: 2px solid var(--border-md); margin-top: 1rem; }
-  .challenge-label { font-size: 10px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 7px; }
-  .challenge-text { font-size: 14px; line-height: 1.7; }
+  .challenge-label { font-size: 0.75rem; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 7px; }
+  .challenge-text { font-size: 0.875rem; line-height: 1.7; }
 
   /* ── Type buttons ── */
   .type-btn {
     background: none; border: 0.5px solid var(--border-md);
     padding: 10px 14px; border-radius: var(--r-md);
-    cursor: pointer; font-size: 14px; font-family: var(--font-body);
+    cursor: pointer; font-size: 0.875rem; font-family: var(--font-body);
     color: var(--muted); transition: all 0.15s;
     min-height: 44px; flex: 1; text-align: center;
   }
@@ -135,7 +141,7 @@
   textarea {
     width: 100%; min-height: 100px; padding: 12px;
     border: 0.5px solid var(--border-md); border-radius: var(--r-md);
-    font-family: var(--font-body); font-size: 16px; /* 16px = no zoom iOS */
+    font-family: var(--font-body); font-size: 1rem; /* 16px = no zoom iOS */
     resize: vertical; background: var(--bg); color: var(--text);
     line-height: 1.65; margin-top: 12px; outline: none; transition: border-color 0.15s;
   }
@@ -146,8 +152,8 @@
   textarea.autogrow { resize: none; overflow: hidden; transition: min-height 0.2s ease; }
   #log-txt { min-height: 120px; }
   #log-txt:focus { min-height: 200px; }
-  .entry-q { display: inline; font-size: 12px; font-weight: 500; color: var(--muted); }
-  .guide-q { display: block; font-size: 13px; font-weight: 500; color: var(--text); margin-top: 14px; }
+  .entry-q { display: inline; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+  .guide-q { display: block; font-size: 0.8125rem; font-weight: 500; color: var(--text); margin-top: 14px; }
   .guide-q + textarea { margin-top: 6px; min-height: 64px; }
   .guide-q + textarea:focus { min-height: 110px; }
 
@@ -155,7 +161,7 @@
   .btn-main {
     background: var(--accent); color: var(--bg); border: none;
     padding: 12px 20px; border-radius: var(--r-md);
-    cursor: pointer; font-size: 15px; font-weight: 500;
+    cursor: pointer; font-size: 0.9375rem; font-weight: 500;
     font-family: var(--font-body); transition: opacity 0.15s;
     min-height: 44px;
   }
@@ -163,11 +169,11 @@
   .btn-main:active { opacity: 0.7; }
 
   /* ── Flash ── */
-  .flash { background: #EAF3DE; color: #27500A; padding: 11px 14px; border-radius: var(--r-md); margin-bottom: 1rem; font-size: 14px; font-weight: 500; animation: fadeIn 0.2s ease; }
+  .flash { background: #EAF3DE; color: #27500A; padding: 11px 14px; border-radius: var(--r-md); margin-bottom: 1rem; font-size: 0.875rem; font-weight: 500; animation: fadeIn 0.2s ease; }
   .flash.err { background: #FCEBEB; color: #791F1F; }
   /* ── Celebrazioni ── */
   /* "+20 XP" che sale verso l'header dopo il salvataggio */
-  .xp-float { position: fixed; z-index: 50; pointer-events: none; font-size: 13px; font-weight: 500; color: #27500A; background: #EAF3DE; padding: 4px 10px; border-radius: 20px; opacity: 0; }
+  .xp-float { position: fixed; z-index: 50; pointer-events: none; font-size: 0.8125rem; font-weight: 500; color: #27500A; background: #EAF3DE; padding: 4px 10px; border-radius: 20px; opacity: 0; }
   @media (prefers-reduced-motion: no-preference) { .xp-float { animation: xpRise 1.5s ease-out forwards; } }
   @media (prefers-reduced-motion: reduce) { .xp-float { animation: xpFade 1.5s ease-out forwards; } }
   @keyframes xpRise { 0% { opacity: 0; translate: 0 10px; } 15% { opacity: 1; translate: 0 0; } 75% { opacity: 1; translate: 0 -18px; } 100% { opacity: 0; translate: 0 -26px; } }
@@ -189,10 +195,10 @@
   dialog.cel::backdrop { background-color: rgba(26,26,24,0); overflow: hidden; overscroll-behavior: contain; transition-property: background-color, display, overlay; transition-duration: 0.3s; transition-behavior: allow-discrete; }
   dialog.cel[open]::backdrop { background-color: rgba(26,26,24,0.45); }
   @starting-style { dialog.cel[open]::backdrop { background-color: rgba(26,26,24,0); } }
-  .cel-emoji { font-size: 52px; line-height: 1; margin-bottom: 14px; position: relative; }
-  .cel-kicker { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; position: relative; }
-  .cel-title { font-family: var(--font-display); font-size: 28px; font-weight: 400; line-height: 1.15; margin-bottom: 10px; position: relative; }
-  .cel-text { font-size: 14px; line-height: 1.6; color: var(--muted); margin-bottom: 1.5rem; position: relative; }
+  .cel-emoji { font-size: 3.25rem; line-height: 1; margin-bottom: 14px; position: relative; }
+  .cel-kicker { font-size: 0.75rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; position: relative; }
+  .cel-title { font-family: var(--font-display); font-size: 1.75rem; font-weight: 400; line-height: 1.15; margin-bottom: 10px; position: relative; }
+  .cel-text { font-size: 0.875rem; line-height: 1.6; color: var(--muted); margin-bottom: 1.5rem; position: relative; }
   .cel-confetti { position: absolute; inset: 0; pointer-events: none; }
   .cel-confetti i { position: absolute; top: -12px; width: 7px; height: 11px; border-radius: 2px; opacity: 0; }
   @media (prefers-reduced-motion: no-preference) { .cel-confetti i { animation: confetti var(--d) ease-in var(--w) forwards; } }
@@ -200,54 +206,67 @@
   @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
 
   /* ── Badge e metriche ── */
-  .badge { padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 500; }
-  .metric { background: var(--surface-2); padding: 1rem; border-radius: var(--r-md); }
-  .metric-label { font-size: 11px; color: var(--muted); margin-bottom: 5px; }
-  .metric-val { font-family: var(--font-display); font-size: 22px; font-weight: 400; }
-  .metric-sub { font-size: 11px; color: var(--hint); margin-top: 5px; }
+  .badge { padding: 3px 10px; border-radius: 10px; font-size: 0.75rem; font-weight: 500; }
+  .metric { min-width: 0; background: var(--surface-2); padding: 0.75rem; border-radius: var(--r-md); }
+  .metric-label { font-size: 0.75rem; color: var(--muted); margin-bottom: 5px; }
+  .metric-val { font-family: var(--font-display); font-size: 1.25rem; font-weight: 400; }
+  .metric-sub { font-size: 0.75rem; color: var(--hint); margin-top: 5px; }
 
   /* ── Testo concetto ── */
-  .concept-author { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
-  .concept-title { font-family: var(--font-display); font-size: 22px; font-weight: 400; margin-bottom: 10px; }
-  .concept-body { font-size: 14px; line-height: 1.75; }
-  .section-label { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 10px; }
+  .concept-author { font-size: 0.75rem; color: var(--muted); margin-bottom: 4px; }
+  .concept-title { font-family: var(--font-display); font-size: 1.375rem; font-weight: 400; line-height: 1.2; margin-bottom: 10px; text-wrap: balance; }
+  .concept-body { font-size: 0.875rem; line-height: 1.75; }
+  .section-label { font-size: 0.75rem; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 10px; }
 
   /* ── Empty state ── */
   .empty { text-align: center; padding: 3.5rem 1rem; color: var(--muted); }
-  .empty p:first-child { font-family: var(--font-display); font-size: 20px; color: var(--text); margin-bottom: 8px; }
+  .empty p:first-child { font-family: var(--font-display); font-size: 1.25rem; color: var(--text); margin-bottom: 8px; }
 
   /* ── Libreria ── */
-  .author-header { font-size: 11px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin: 1.5rem 0 10px; }
+  .author-header { font-size: 0.75rem; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin: 1.5rem 0 10px; }
 
   /* ── Diario ── */
   .log-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 9px; }
-  .log-date { font-size: 12px; color: var(--hint); }
-  .log-concept { font-size: 13px; font-weight: 500; }
-  .log-source { font-size: 11px; color: var(--hint); font-style: italic; margin-top: 8px; }
-  .log-text { font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
+  .log-date { font-size: 0.75rem; color: var(--hint); }
+  .log-concept { font-size: 0.8125rem; font-weight: 500; }
+  .log-source { font-size: 0.75rem; color: var(--hint); font-style: italic; margin-top: 8px; }
+  .log-text { font-size: 0.875rem; line-height: 1.65; white-space: pre-wrap; }
 
   /* ── Bar chart ── */
   .bar-row { margin-bottom: 12px; }
-  .bar-info { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 13px; }
-  .bar-info span:last-child { color: var(--muted); font-size: 12px; }
+  .bar-info { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.8125rem; }
+  .bar-info span:last-child { color: var(--muted); font-size: 0.75rem; }
   .bar-track { height: 3px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
   .bar-fill { height: 3px; background: var(--accent); border-radius: 2px; }
 
   /* ── Misc ── */
-  .reset-btn { background: none; border: none; cursor: pointer; font-size: 12px; color: var(--hint); text-decoration: underline; font-family: var(--font-body); min-height: 44px; }
-  .count-badge { background: #EAF3DE; color: #27500A; padding: 1px 7px; border-radius: 8px; font-size: 11px; }
+  .reset-btn { background: none; border: none; cursor: pointer; font-size: 0.75rem; color: var(--hint); text-decoration: underline; font-family: var(--font-body); min-height: 44px; }
+  .count-badge { background: #EAF3DE; color: #27500A; padding: 1px 7px; border-radius: 8px; font-size: 0.75rem; }
   /* Filtri per tema: una riga scorrevole su telefono, a capo su schermi larghi */
   .tag-row { display:flex; flex-wrap:nowrap; gap:2px; overflow-x:auto; scrollbar-width:none; margin:0 -1.25rem; padding:0 1.25rem; -webkit-overflow-scrolling:touch; }
   .tag-row::-webkit-scrollbar { display:none; }
   .tag-row .tag-filter { flex-shrink:0; white-space:nowrap; }
   @media (min-width: 640px) { .tag-row { flex-wrap:wrap; overflow:visible; margin:0; padding:0; } }
-  .tag-filter { display:inline-block; padding:7px 12px; border-radius:20px; font-size:12px; cursor:pointer; border:0.5px solid var(--border-md); background:none; color:var(--muted); font-family:var(--font-body); transition:all 0.15s; margin:3px; min-height: 36px; }
+  .tag-filter { display:inline-block; padding:7px 12px; border-radius:20px; font-size:0.75rem; cursor:pointer; border:0.5px solid var(--border-md); background:none; color:var(--muted); font-family:var(--font-body); transition:all 0.15s; margin:3px; min-height: 36px; }
   .tag-filter:hover { border-color:var(--accent); color:var(--text); }
   .tag-filter.on { background:var(--text); color:var(--bg); border-color:var(--text); }
-  .loading-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; gap: 12px; color: var(--muted); font-size: 14px; }
+  .loading-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; gap: 12px; color: var(--muted); font-size: 0.875rem; }
   .spinner { width: 24px; height: 24px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .sync-badge { font-size: 11px; color: var(--hint); text-align: right; margin-bottom: 6px; min-height: 14px; }
+  .sync-badge { font-size: 0.75rem; color: var(--hint); text-align: right; margin-bottom: 6px; min-height: 14px; }
+
+  /* ── Aree di tocco: almeno 44×44px sugli schermi touch, senza cambiare l'aspetto ──
+     Un livello invisibile (::after) allarga la zona toccabile dei controlli piccoli. */
+  @media (pointer: coarse) {
+    #root button, #root .tag[onclick], dialog button { position: relative; }
+    #root button::after, #root .tag[onclick]::after, dialog button::after {
+      content: ''; position: absolute;
+      top: min(0px, calc((100% - 44px) / 2)); bottom: min(0px, calc((100% - 44px) / 2));
+      left: min(0px, calc((100% - 44px) / 2)); right: min(0px, calc((100% - 44px) / 2));
+    }
+    /* Dove l'area invisibile verrebbe tagliata (righe scorrevoli, menu), il controllo diventa alto 44px */
+    #root select, #root input, .tag-filter { min-height: 44px; }
+  }
 
   /* ── Desktop: nav torna in cima ── */
   @media (min-width: 640px) {
@@ -266,16 +285,16 @@
       flex: none; flex-direction: row;
       border-bottom: 2px solid transparent;
       padding: 10px 14px; gap: 0;
-      font-size: 13px; color: var(--muted);
+      font-size: 0.8125rem; color: var(--muted);
     }
     .nb .nb-icon { display: none; }
-    .nb .nb-label { font-size: 13px; }
+    .nb .nb-label { font-size: 0.8125rem; }
     .nb.on { color: var(--text); border-bottom-color: var(--text); font-weight: 500; }
     .nb.on .nb-icon { transform: none; }
-    .field input { font-size: 14px; }
-    textarea { font-size: 14px; }
+    .field input { font-size: 0.875rem; }
+    textarea { font-size: 0.875rem; }
     .type-btn { flex: none; }
-    .concept-title { font-size: 24px; }
+    .concept-title { font-size: 1.5rem; }
   }
 </style>
 </head>
@@ -632,7 +651,7 @@ function render(){
     <div class="topbar-row">
       <span class="topbar-name">The Arena</span>
       <span class="topbar-stats">
-        <span class="chip${streakOk?'':' dim'}" title="${streakOk?'Streak':'Scrivi oggi per mantenere lo streak'}">🔥 <strong>${P.streak}</strong></span>
+        <span class="chip${streakOk?'':' dim'}" title="${streakOk?'Streak':'Scrivi oggi per mantenere lo streak'}"><span class="flame" aria-hidden="true">🔥</span> <strong>${P.streak}</strong></span>
         <span class="chip">${level.n} · <strong>${P.xp}</strong> XP</span>
       </span>
     </div>
@@ -640,11 +659,12 @@ function render(){
   </button>`;
 
   const views=[['today','⚔️','Sfida'],['library','📚','Libreria'],['log','📖','Diario'],['stats','📊','Stats']];
-  h+=`<nav class="nav">`;
+  h+=`<nav class="nav" aria-label="Sezioni">`;
   const activeTab = UI.view==='concept' ? UI.prevView : UI.view;
-  views.forEach(([k,icon,l])=>h+=`<button class="nb${activeTab===k?' on':''}" onclick="sv('${k}')"><span class="nb-icon">${icon}</span><span class="nb-label">${l}</span></button>`);
+  views.forEach(([k,icon,l])=>h+=`<button class="nb${activeTab===k?' on':''}" onclick="sv('${k}')"${activeTab===k?' aria-current="page"':''}><span class="nb-icon" aria-hidden="true">${icon}</span><span class="nb-label">${l}</span></button>`);
   h+=`</nav>`;
-  h+=`<div class="sync-badge">${UI.syncing?'⟳ Salvataggio in corso...':''}</div>`;
+  h+=`<main id="main">`;
+  h+=`<div class="sync-badge" role="status">${UI.syncing?'⟳ Salvataggio in corso...':''}</div>`;
   if(UI.flash) h+=`<div class="flash${UI.flashErr?' err':''}" id="flash-msg" role="status">${escHtml(UI.flash)}</div>`;
 
   if(UI.view==='today') h+=viewToday(concept);
@@ -652,21 +672,22 @@ function render(){
   else if(UI.view==='concept') h+=viewConcept();
   else if(UI.view==='log') h+=viewLog();
   else h+=viewStats();
-  h+=`</div>`;
+  h+=`</main></div>`;
   root.innerHTML=h;
+  root.querySelectorAll('.heat-scroll').forEach(el => { el.scrollLeft = el.scrollWidth; });
   root.querySelectorAll('textarea.autogrow').forEach(autoGrow);
 }
 
 function renderAuth(){
   return `<div class="auth-wrap">
-    <p class="auth-wordmark">The Arena</p>
+    <h1 class="auth-wordmark">The Arena</h1>
     <p class="auth-sub">Il tuo spazio di pratica quotidiana</p>
     ${UI.authError?`<div class="auth-error">${escHtml(UI.authError)}</div>`:''}
     ${UI.authSuccess?`<div class="auth-success">${escHtml(UI.authSuccess)}</div>`:''}
     <div class="field"><label for="auth-email">Email</label><input type="email" id="auth-email" autocomplete="username" placeholder="tu@email.com"></div>
     <div class="field"><label for="auth-pw">Password</label><input type="password" id="auth-pw" autocomplete="current-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')authSubmit()"></div>
     <button class="btn-main" onclick="authSubmit()" style="width:100%;margin-top:6px">Entra nell'Arena</button>
-    <p style="font-size:12px;color:var(--hint);text-align:center;margin-top:14px"><button onclick="resetPassword()" style="background:none;border:none;cursor:pointer;color:var(--hint);text-decoration:underline;font-family:var(--font-body);font-size:12px">Password dimenticata?</button></p>
+    <p style="font-size:0.75rem;color:var(--hint);text-align:center;margin-top:14px"><button onclick="resetPassword()" style="background:none;border:none;cursor:pointer;color:var(--hint);text-decoration:underline;font-family:var(--font-body);font-size:0.75rem">Password dimenticata?</button></p>
   </div>`;
 }
 
@@ -676,9 +697,9 @@ function viewToday(c){
   let h=`<div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px">
       <p class="concept-author" style="margin:0">${c.a} &mdash; <em>${c.b}</em></p>
-      ${!alreadyLogged?`<button onclick="randomConcept()" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap;min-height:32px">🎲 Cambia</button>`:''}
+      ${!alreadyLogged?`<button onclick="randomConcept()" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:0.75rem;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap;min-height:32px">🎲 Cambia</button>`:''}
     </div>
-    <p class="concept-title" style="margin-bottom:6px">${c.t}</p>
+    <h1 class="concept-title" style="margin-bottom:6px">${c.t}</h1>
     <div style="margin-bottom:10px">${c.tags.map(t=>`<span class="tag">${escHtml(t)}</span>`).join('')}</div>
     <p class="concept-body">${c.d}</p>
     <div class="challenge-block"><p class="challenge-label">Sfida del giorno</p><p class="challenge-text">${c.ch}</p></div>
@@ -691,14 +712,14 @@ function viewToday(c){
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
         <div style="display:flex;align-items:center;gap:8px">
           <span class="badge" style="background:${col.bg};color:${col.tx}">${entry.type}</span>
-          <span style="font-size:13px;color:#6B6A65">Registrato oggi &mdash; +${entry.xp} XP</span>
+          <span style="font-size:0.8125rem;color:#6B6A65">Registrato oggi &mdash; +${entry.xp} XP</span>
         </div>
-        <button onclick="startEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body)">Modifica</button>
+        <button onclick="startEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:0.75rem;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body)">Modifica</button>
       </div>
       <p class="log-text">${fmtEntry(escHtml(entry.text))}</p>
     </div>
-    <p style="font-size:13px;color:#A09F9A;text-align:center;padding:1rem">Torna domani per la prossima sfida. &nbsp;
-      <button onclick="sv('library')" style="background:none;border:none;cursor:pointer;color:#1A1A18;font-size:13px;text-decoration:underline;font-family:var(--font-body)">Esplora la libreria</button></p>`;
+    <p style="font-size:0.8125rem;color:var(--muted);text-align:center;padding:1rem">Torna domani per la prossima sfida. &nbsp;
+      <button onclick="sv('library')" style="background:none;border:none;cursor:pointer;color:#1A1A18;font-size:0.8125rem;text-decoration:underline;font-family:var(--font-body)">Esplora la libreria</button></p>`;
 
   } else if(loggedToday() && UI.editing){
     const entry=todayEntry();
@@ -706,7 +727,7 @@ function viewToday(c){
     // pre-select current type
     const currentType=UI.editType||entry.type;
     h+=`<div class="card">
-      <p class="section-label" style="margin-bottom:12px">Modifica entry di oggi</p>
+      <h2 class="section-label" style="margin-bottom:12px">Modifica entry di oggi</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${types.map(tp=>{const isOn=currentType===tp;const col=typeColors(tp);
           return `<button class="type-btn" data-tp="${tp}" onclick="setEditType('${tp}')" style="${isOn?`background:${col.bg};color:${col.tx};border-color:${col.br};font-weight:500`:''}">${tp}</button>`;
@@ -714,7 +735,7 @@ function viewToday(c){
       </div>
       <textarea id="edit-txt" oninput="setEditDraft(this.value)" placeholder="Modifica la tua riflessione...">${escHtml(UI.editDraft ?? entry.text)}</textarea>
       <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
-        <button onclick="cancelEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:14px;padding:9px 16px;border-radius:var(--r-md);font-family:var(--font-body)">Annulla</button>
+        <button onclick="cancelEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:0.875rem;padding:9px 16px;border-radius:var(--r-md);font-family:var(--font-body)">Annulla</button>
         <button class="btn-main" style="width:auto" onclick="saveEdit()" ${UI.syncing?'disabled':''}>${UI.syncing?'Salvataggio…':'Salva modifiche'}</button>
       </div>
     </div>`;
@@ -723,12 +744,12 @@ function viewToday(c){
     const types=['Vittoria','Sconfitta','Insight'];
     h+=`<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
-        <p class="section-label" style="margin:0">Registra la tua esperienza</p>
+        <h2 class="section-label" style="margin:0">Registra la tua esperienza</h2>
         <button class="link-btn" onclick="toggleGuided()">${UI.guided?'✎ Scrittura libera':'❓ Domande guida'}</button>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${types.map(tp=>{const isOn=UI.logType===tp;const col=typeColors(tp);
-          return `<button class="type-btn" data-tp="${tp}" onclick="stype('${tp}')" style="${isOn?`background:${col.bg};color:${col.tx};border-color:${col.br};font-weight:500`:''}">${tp} <span style="font-size:11px;opacity:0.7">+${XP[tp]}</span></button>`;
+          return `<button class="type-btn" data-tp="${tp}" onclick="stype('${tp}')" style="${isOn?`background:${col.bg};color:${col.tx};border-color:${col.br};font-weight:500`:''}">${tp} <span style="font-size:0.75rem;font-weight:400">+${XP[tp]}</span></button>`;
         }).join('')}
       </div>
       ${UI.guided
@@ -751,17 +772,17 @@ function renderNotesList(conceptId){
   notes.forEach(n=>{
     const d = new Date(n.created_at).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
     h+=`<div class="note-item">
-      <p style="font-size:13px;line-height:1.6;color:var(--text);white-space:pre-wrap">${escHtml(n.text)}</p>
+      <p style="font-size:0.8125rem;line-height:1.6;color:var(--text);white-space:pre-wrap">${escHtml(n.text)}</p>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
-        <span style="font-size:11px;color:var(--hint)">${d}</span>
-        <button class="link-btn" style="font-size:11px;color:var(--hint)" onclick="deleteNote(${n.id},${conceptId})">Elimina</button>
+        <span style="font-size:0.75rem;color:var(--hint)">${d}</span>
+        <button class="link-btn" style="font-size:0.75rem;color:var(--hint)" onclick="deleteNote(${n.id},${conceptId})">Elimina</button>
       </div>
     </div>`;
   });
   if(UI.noteOpen === conceptId){
     h+=`<textarea id="note-txt" oninput="setNoteDraft(this.value)" placeholder="Scrivi una nota, un collegamento, un pensiero su questo concetto..." style="min-height:75px">${escHtml(UI.noteDraft)}</textarea>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
-      <button onclick="closeNote()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:13px;padding:8px 14px;border-radius:var(--r-md);font-family:var(--font-body)">Annulla</button>
+      <button onclick="closeNote()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:0.8125rem;padding:8px 14px;border-radius:var(--r-md);font-family:var(--font-body)">Annulla</button>
       <button class="btn-main" style="width:auto" onclick="submitNote(${conceptId})" ${UI.syncing?'disabled':''}>Salva nota</button>
     </div>`;
   }
@@ -774,8 +795,8 @@ function renderNotesSection(conceptId){
   const isOpen = UI.noteOpen === conceptId;
   return `<div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:${notes.length||isOpen?'12px':'0'}">
-      <p class="section-label" style="margin:0">Note personali ${notes.length?`<span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--hint);font-size:11px">(${notes.length})</span>`:''}</p>
-      ${!isOpen?`<button onclick="openNote(${conceptId})" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);min-height:36px">+ Aggiungi</button>`:''}
+      <h2 class="section-label" style="margin:0">Note personali ${notes.length?`<span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--hint);font-size:0.75rem">(${notes.length})</span>`:''}</h2>
+      ${!isOpen?`<button onclick="openNote(${conceptId})" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:0.75rem;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);min-height:36px">+ Aggiungi</button>`:''}
     </div>
     ${renderNotesList(conceptId)}
   </div>`;
@@ -806,7 +827,7 @@ function conceptMatches(c, q){
 
 // Stato di un concetto: Oggi · ✓ Fatto (fase concetti nuovi) · ripasso (quando li hai fatti tutti)
 function statusBadge(c){
-  const pill = (bg, tx, t) => `<span style="background:${bg};color:${tx};padding:1px 7px;border-radius:8px;font-size:11px;white-space:nowrap">${t}</span>`;
+  const pill = (bg, tx, t) => `<span style="background:${bg};color:${tx};padding:1px 7px;border-radius:8px;font-size:0.75rem;white-space:nowrap">${t}</span>`;
   if(c.id === todayConceptId && !loggedToday()) return pill('#E6F1FB','#0C447C','Oggi');
   const done = doneConceptIds();
   if(!done.has(c.id)) return '';
@@ -814,7 +835,7 @@ function statusBadge(c){
   const rev = CR[c.id];
   if(!rev) return pill('#FCEBEB','#791F1F','Da ripassare');
   const diff = Math.round((new Date(rev.next_review) - new Date(isoToday())) / 864e5);
-  return diff <= 0 ? pill('#FCEBEB','#791F1F','Da ripassare') : `<span style="font-size:11px;color:var(--hint)">Ripasso tra ${diff}gg</span>`;
+  return diff <= 0 ? pill('#FCEBEB','#791F1F','Da ripassare') : `<span style="font-size:0.75rem;color:var(--hint)">Ripasso tra ${diff}gg</span>`;
 }
 
 // ─── Pagina del singolo concetto: tutta la tua storia con un'idea ─────────────
@@ -838,29 +859,29 @@ function viewConcept(){
     <div style="margin-bottom:10px">${c.tags.map(t=>`<span class="tag" style="cursor:pointer" onclick="setTagFilter(${jsArg(t)});sv('library')">${escHtml(t)}</span>`).join('')}</div>
     <p class="concept-body">${c.d}</p>
     <div class="challenge-block"><p class="challenge-label">La sfida</p><p class="challenge-text">${c.ch}</p></div>
-    ${!isToday && !loggedToday() ? `<div style="margin-top:14px"><button class="btn-main" style="width:auto;font-size:13px" onclick="trainOnConcept(${c.id})">Allenami su questo →</button></div>` : ''}
+    ${!isToday && !loggedToday() ? `<div style="margin-top:14px"><button class="btn-main" style="width:auto;font-size:0.8125rem" onclick="trainOnConcept(${c.id})">Allenami su questo →</button></div>` : ''}
   </div>`;
 
   // Il tuo percorso con questo concetto
   if(entries.length){
     const first = entries[0], last = entries[entries.length-1];
     h += `<div class="card">
-      <p class="section-label">Il tuo percorso</p>
+      <h2 class="section-label">Il tuo percorso</h2>
       <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
         ${[['Vittoria','Vittorie'],['Sconfitta','Sconfitte'],['Insight','Insights']].map(([t,l]) => { const col = typeColors(t);
-          return `<div style="background:${col.bg};padding:10px;border-radius:8px;text-align:center"><p style="font-family:var(--font-display);font-size:22px;color:${col.tx};line-height:1.1">${cnt(t)}</p><p style="font-size:11px;color:${col.tx};margin-top:2px">${l}</p></div>`; }).join('')}
+          return `<div style="background:${col.bg};padding:10px;border-radius:8px;text-align:center"><p style="font-family:var(--font-display);font-size:1.375rem;color:${col.tx};line-height:1.1">${cnt(t)}</p><p style="font-size:0.75rem;color:${col.tx};margin-top:2px">${l}</p></div>`; }).join('')}
       </div>
       <div class="timeline" aria-label="Sequenza delle entries, dalla prima all'ultima">${entries.map(e => `<span title="${localKey(e.created_at)}: ${e.type}" style="background:${typeColors(e.type).br}"></span>`).join('')}</div>
-      <p style="font-size:12px;color:var(--muted);margin-top:10px">${entries.length===1 ? `Unica entry: ${fmt(first.created_at)}` : `Prima volta: ${fmt(first.created_at)} · Ultima: ${fmt(last.created_at)}`}</p>
+      <p style="font-size:0.75rem;color:var(--muted);margin-top:10px">${entries.length===1 ? `Unica entry: ${fmt(first.created_at)}` : `Prima volta: ${fmt(first.created_at)} · Ultima: ${fmt(last.created_at)}`}</p>
     </div>`;
-    h += `<p class="section-label" style="margin:1.25rem 0 10px">Le tue entries · dalla prima all'ultima</p>`;
+    h += `<h2 class="section-label" style="margin:1.25rem 0 10px">Le tue entries · dalla prima all'ultima</h2>`;
     entries.forEach((e, i) => {
       const col = typeColors(e.type);
       h += `<div class="card">
         <div class="log-meta">
           <div style="display:flex;align-items:center;gap:8px">
             <span class="badge" style="background:${col.bg};color:${col.tx}">${e.type}</span>
-            <span style="font-size:12px;color:var(--hint)">#${i+1}</span>
+            <span style="font-size:0.75rem;color:var(--hint)">#${i+1}</span>
           </div>
           <span class="log-date">${fmt(e.created_at)}</span>
         </div>
@@ -868,14 +889,15 @@ function viewConcept(){
       </div>`;
     });
   } else {
-    h += `<div class="card"><p class="section-label">Il tuo percorso</p>
-      <p style="font-size:13px;color:var(--muted);line-height:1.6">Non hai ancora scritto entries su questo concetto.${!isToday && !loggedToday() ? ' Usa «Allenami su questo» per farlo diventare la sfida di oggi.' : ''}</p></div>`;
+    h += `<div class="card"><h2 class="section-label">Il tuo percorso</h2>
+      <p style="font-size:0.8125rem;color:var(--muted);line-height:1.6">Non hai ancora scritto entries su questo concetto.${!isToday && !loggedToday() ? ' Usa «Allenami su questo» per farlo diventare la sfida di oggi.' : ''}</p></div>`;
   }
   h += renderNotesSection(c.id);
   return h;
 }
 
 function viewLibrary(){
+  const title = `<h1 class="sr-only">Libreria</h1>`;
   // Tutti i tag unici, ordinati per frequenza
   const tagCount = {};
   C.forEach(c => c.tags.forEach(t => tagCount[t] = (tagCount[t]||0)+1));
@@ -888,15 +910,15 @@ function viewLibrary(){
   const authors = [...new Set(filtered.map(c=>c.a))];
   const alreadyLoggedToday = loggedToday();
 
-  let h = `<div style="margin-bottom:12px;position:relative">
+  let h = title + `<div style="margin-bottom:12px;position:relative">
     <input id="lib-search" type="search" placeholder="Cerca concetto, autore, libro, parola..." autocomplete="off"
       value="${escHtml(UI.libSearch)}" oninput="updateLibSearch(this.value)" aria-label="Cerca nella Libreria"
-      style="width:100%;padding:10px 36px 10px 36px;border:0.5px solid var(--border-md);border-radius:var(--r-md);font-family:var(--font-body);font-size:16px;background:var(--bg);color:var(--text);outline:none;">
+      style="width:100%;padding:10px 36px 10px 36px;border:0.5px solid var(--border-md);border-radius:var(--r-md);font-family:var(--font-body);font-size:1rem;background:var(--bg);color:var(--text);outline:none;">
     <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--hint);pointer-events:none">⌕</span>
-    ${UI.libSearch?`<button onclick="updateLibSearch('')" aria-label="Cancella ricerca" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--hint);font-size:18px;line-height:1;padding:4px 6px">×</button>`:''}
+    ${UI.libSearch?`<button onclick="updateLibSearch('')" aria-label="Cancella ricerca" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--hint);font-size:1.125rem;line-height:1;padding:4px 6px">×</button>`:''}
   </div>`;
   h += `<div style="margin-bottom:1.25rem">`;
-  h += `<p class="section-label" style="margin-bottom:8px">Filtra per tema</p>`;
+  h += `<h2 class="section-label" style="margin-bottom:8px">Filtra per tema</h2>`;
   h += `<div class="tag-row">`;
   h += `<button class="tag-filter${!UI.filterTag?' on':''}" onclick="setTagFilter(null)">Tutti (${C.length})</button>`;
   allTags.forEach(tag => {
@@ -906,10 +928,10 @@ function viewLibrary(){
   h += `</div></div>`;
 
   if(q || UI.filterTag){
-    h += `<p style="font-size:13px;color:var(--muted);margin-bottom:4px">${filtered.length} di ${C.length} concetti${(q&&UI.filterTag)?` · tema «${escHtml(UI.filterTag)}»`:''}</p>`;
+    h += `<p style="font-size:0.8125rem;color:var(--muted);margin-bottom:4px">${filtered.length} di ${C.length} concetti${(q&&UI.filterTag)?` · tema «${escHtml(UI.filterTag)}»`:''}</p>`;
   }
   if(!filtered.length){
-    h += `<div class="empty"><p>Nessun concetto trovato</p><p style="font-size:13px">${q?`Nessun risultato per «${escHtml(UI.libSearch.trim())}»${UI.filterTag?` nel tema «${escHtml(UI.filterTag)}»`:''}.`:'Nessun concetto con il tag selezionato.'}</p>
+    h += `<div class="empty"><p>Nessun concetto trovato</p><p style="font-size:0.8125rem">${q?`Nessun risultato per «${escHtml(UI.libSearch.trim())}»${UI.filterTag?` nel tema «${escHtml(UI.filterTag)}»`:''}.`:'Nessun concetto con il tag selezionato.'}</p>
       <button class="link-btn" style="margin-top:8px" onclick="clearLibFilters()">Mostra tutti i concetti</button></div>`;
     return h;
   }
@@ -925,15 +947,15 @@ function viewLibrary(){
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:7px">
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px">
-              <button class="title-link" onclick="openConcept(${c.id})" style="font-size:15px;font-weight:500">${hiNorm(c.t, hq)}</button>
+              <button class="title-link" onclick="openConcept(${c.id})" style="font-size:0.9375rem;font-weight:500">${hiNorm(c.t, hq)}</button>
               ${n>0?`<span class="count-badge">${n} entr${n===1?'y':'ies'}</span>`:''}
               ${reviewHint}
             </div>
-            <p style="font-size:12px;color:#6B6A65;font-style:italic">${c.b}</p>
+            <p style="font-size:0.75rem;color:#6B6A65;font-style:italic">${c.b}</p>
           </div>
-          ${!isToday && !alreadyLoggedToday ? `<button onclick="trainOnConcept(${c.id})" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap">Allenami →</button>` : ''}
+          ${!isToday && !alreadyLoggedToday ? `<button onclick="trainOnConcept(${c.id})" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:0.75rem;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap">Allenami →</button>` : ''}
         </div>
-        <p style="font-size:13px;line-height:1.7;margin-bottom:8px">${hiNorm(c.d, hq)}</p>
+        <p style="font-size:0.8125rem;line-height:1.7;margin-bottom:8px">${hiNorm(c.d, hq)}</p>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>${c.tags.map(t=>`<span class="tag" style="cursor:pointer" onclick="setTagFilter(${jsArg(t)})">${escHtml(t)}</span>`).join('')}</div>
           ${UI.noteOpen!==c.id?`<button class="link-btn" onclick="openNote(${c.id})">+ Nota${(N[c.id]||[]).length?` (${N[c.id].length})`:''}</button>`:''}
@@ -964,13 +986,13 @@ function viewLog(){
   }) : byType;
 
   // Pills filtro tipo
-  let h=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">`;
+  let h=`<h1 class="sr-only">Diario</h1><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">`;
   [['tutti','Tutte',null],['Vittoria','Vittorie',typeColors('Vittoria')],['Sconfitta','Sconfitte',typeColors('Sconfitta')],['Insight','Insights',typeColors('Insight')]].forEach(([key,label,col])=>{
     const isOn = UI.logFilter===key;
     const bg = isOn && col ? col.bg : isOn ? 'var(--text)' : 'none';
     const tx = isOn && col ? col.tx : isOn ? 'var(--bg)' : 'var(--muted)';
     const br = isOn && col ? col.br : isOn ? 'var(--text)' : 'var(--border-md)';
-    h+=`<button onclick="setLogFilter('${key}')" style="background:${bg};color:${tx};border:0.5px solid ${br};padding:6px 12px;border-radius:20px;cursor:pointer;font-size:12px;font-family:var(--font-body);min-height:34px;transition:all 0.15s">${label} <span style="opacity:0.7">${counts[key]}</span></button>`;
+    h+=`<button onclick="setLogFilter('${key}')" style="background:${bg};color:${tx};border:0.5px solid ${br};padding:6px 12px;border-radius:20px;cursor:pointer;font-size:0.75rem;font-family:var(--font-body);min-height:34px;transition:all 0.15s">${label} <span style="font-weight:400">${counts[key]}</span></button>`;
   });
   h+=`</div>`;
 
@@ -979,13 +1001,13 @@ function viewLog(){
     <input id="log-search" type="search" placeholder="Cerca per concetto, autore, testo..."
       value="${UI.logSearch.replace(/"/g,'&quot;')}"
       oninput="updateLogSearch(this.value)"
-      style="width:100%;padding:10px 12px 10px 36px;border:0.5px solid var(--border-md);border-radius:var(--r-md);font-family:var(--font-body);font-size:16px;background:var(--bg);color:var(--text);outline:none;">
+      style="width:100%;padding:10px 12px 10px 36px;border:0.5px solid var(--border-md);border-radius:var(--r-md);font-family:var(--font-body);font-size:1rem;background:var(--bg);color:var(--text);outline:none;">
     <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--hint);pointer-events:none">⌕</span>
-    ${UI.logSearch?`<button onclick="updateLogSearch('')" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--hint);font-size:18px;line-height:1">×</button>`:''}
+    ${UI.logSearch?`<button onclick="updateLogSearch('')" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--hint);font-size:1.125rem;line-height:1">×</button>`:''}
   </div>`;
 
   if(!E.length) return h+`<div class="empty"><p>Il diario è vuoto</p><p>Completa la sfida del giorno per iniziare.</p></div>`;
-  if(!filtered.length) return h+`<div class="empty"><p>Nessun risultato</p><p style="font-size:13px">${q?`Nessuna entry corrisponde a "<em>${escHtml(UI.logSearch)}</em>".`:'Nessuna entry per questo filtro.'}</p></div>`;
+  if(!filtered.length) return h+`<div class="empty"><p>Nessun risultato</p><p style="font-size:0.8125rem">${q?`Nessuna entry corrisponde a "<em>${escHtml(UI.logSearch)}</em>".`:'Nessuna entry per questo filtro.'}</p></div>`;
 
   // Ordinamento
   const sortOptions=[['date_desc','Recenti'],['date_asc','Meno recenti'],['concept','Concetto A→Z'],['xp','XP ↓']];
@@ -1001,10 +1023,10 @@ function viewLog(){
   });
 
   h+=`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:8px">
-    <p style="font-size:13px;color:var(--muted)">${filtered.length}${filtered.length!==E.length?' di '+E.length:''} entr${filtered.length===1?'y':'ies'}</p>
+    <p style="font-size:0.8125rem;color:var(--muted)">${filtered.length}${filtered.length!==E.length?' di '+E.length:''} entr${filtered.length===1?'y':'ies'}</p>
     <div style="display:flex;align-items:center;gap:6px">
-      <span style="font-size:11px;color:var(--hint)">Ordina:</span>
-      <select onchange="setLogSort(this.value)" style="font-size:12px;font-family:var(--font-body);color:var(--text);background:var(--bg);border:0.5px solid var(--border-md);border-radius:var(--r-md);padding:5px 8px;cursor:pointer;outline:none">
+      <span style="font-size:0.75rem;color:var(--hint)">Ordina:</span>
+      <select onchange="setLogSort(this.value)" style="font-size:0.75rem;font-family:var(--font-body);color:var(--text);background:var(--bg);border:0.5px solid var(--border-md);border-radius:var(--r-md);padding:5px 8px;cursor:pointer;outline:none">
         ${sortOptions.map(([val,label])=>`<option value="${val}"${UI.logSort===val?' selected':''}>${label}</option>`).join('')}
       </select>
     </div>
@@ -1082,22 +1104,25 @@ function buildHeatmap(){
   // Il colore della casella è il "bordo" del tipo: stessa palette del resto dell'app
   const typeBg=t=> t ? typeColors(t).br : 'var(--surface-2)';
 
-  const daysLogged=Object.keys(entryMap).filter(k=>k>=weeks[0]?.key).length;
-  const totalDays=weeks.flat().filter(d=>!d.future).length;
+  // Costanza = giorni con un'entry / giorni trascorsi nel periodo (dal primo giorno in cui hai iniziato, se più recente)
+  const firstDay=[...Object.keys(entryMap)].sort()[0]||todayKey;
+  const fromKey=firstDay>weeks[0][0].key?firstDay:weeks[0][0].key;
+  const daysLogged=Object.keys(entryMap).filter(k=>k>=fromKey&&k<=todayKey).length;
+  const totalDays=weeks.flat().filter(d=>!d.future&&d.key>=fromKey).length;
   const consistency=totalDays?Math.round((daysLogged/totalDays)*100):0;
 
   let h=`<div class="card" style="margin-bottom:12px">
     <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px">
-      <p class="section-label" style="margin:0">Attività — ultimi 6 mesi</p>
-      <span style="font-size:12px;color:var(--muted)">${consistency}% di costanza</span>
+      <h2 class="section-label" style="margin:0">Attività — ultimi 6 mesi</h2>
+      <span style="font-size:0.75rem;color:var(--muted)">${consistency}% di costanza</span>
     </div>`;
 
   // Griglia
-  h+=`<div style="overflow-x:auto;padding-bottom:4px">`;
+  h+=`<div class="heat-scroll" style="overflow-x:auto;padding-bottom:4px">`;
   // Month labels
   h+=`<div style="display:flex;margin-left:20px;margin-bottom:4px;position:relative;height:14px">`;
   monthLabels.forEach(({wi,label})=>{
-    h+=`<div style="position:absolute;left:${wi*15}px;font-size:10px;color:var(--hint)">${label}</div>`;
+    h+=`<div style="position:absolute;left:${wi*15}px;font-size:0.75rem;color:var(--hint)">${label}</div>`;
   });
   h+=`</div>`;
   // Grid container
@@ -1105,7 +1130,7 @@ function buildHeatmap(){
   // Day labels
   h+=`<div style="display:flex;flex-direction:column;gap:3px;margin-right:2px">`;
   ['L','','M','','V','','D'].forEach(d=>{
-    h+=`<div style="width:14px;height:12px;font-size:9px;color:var(--hint);line-height:12px;text-align:right;flex-shrink:0">${d}</div>`;
+    h+=`<div style="width:14px;height:12px;font-size:0.75rem;color:var(--hint);line-height:12px;text-align:right;flex-shrink:0">${d}</div>`;
   });
   h+=`</div>`;
   // Weeks
@@ -1124,7 +1149,7 @@ function buildHeatmap(){
   // Legenda
   h+=`<div style="display:flex;gap:14px;margin-top:12px;flex-wrap:wrap">`;
   [['Vittoria',typeBg('Vittoria')],['Insight',typeBg('Insight')],['Sconfitta',typeBg('Sconfitta')],['Nessuna',typeBg(null)]].forEach(([label,color])=>{
-    h+=`<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)">
+    h+=`<div style="display:flex;align-items:center;gap:5px;font-size:0.75rem;color:var(--muted)">
       <div style="width:10px;height:10px;border-radius:2px;background:${color};border:0.5px solid rgba(0,0,0,0.08)"></div>${label}
     </div>`;
   });
@@ -1161,7 +1186,7 @@ function viewStats(){
   E.forEach(e=>{const c=C.find(x=>x.id===e.concept_id);if(c)c.tags.forEach(t=>{tagC[t]=(tagC[t]||0)+1;});});
   const topT=Object.entries(tagC).sort((a,b)=>b[1]-a[1]).slice(0,6);
 
-  let h='';
+  let h='<h1 class="sr-only">Statistiche</h1>';
 
   // Heatmap
   if(E.length) h+=buildHeatmap();
@@ -1178,46 +1203,46 @@ function viewStats(){
   const exploredPct = C.length ? Math.round((exploredCount/C.length)*100) : 0;
   h+=`<div class="card" style="margin-bottom:12px">
     <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
-      <p class="section-label" style="margin:0">Concetti esplorati</p>
-      <span style="font-size:12px;color:var(--muted)">${exploredCount} di ${C.length} · ${P.total} entr${P.total===1?'y':'ies'}</span>
+      <h2 class="section-label" style="margin:0">Concetti esplorati</h2>
+      <span style="font-size:0.75rem;color:var(--muted)">${exploredCount} di ${C.length} · ${P.total} entr${P.total===1?'y':'ies'}</span>
     </div>
     <div class="topbar-bar" style="height:4px"><div style="width:${exploredPct}%;height:4px"></div></div>
   </div>`;
 
   // Record storici
   h+=`<div class="card" style="margin-bottom:12px">
-    <p class="section-label">Record personali</p>
+    <h2 class="section-label">Record personali</h2>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div style="background:var(--surface-2);padding:12px;border-radius:var(--r-md)">
-        <p style="font-size:11px;color:var(--muted);margin-bottom:4px">XP questa settimana</p>
-        <p style="font-family:'EB Garamond',serif;font-size:22px">${xpThisWeek}</p>
-        <p style="font-size:11px;margin-top:4px">${xpArrow} vs settimana scorsa</p>
+        <p style="font-size:0.75rem;color:var(--muted);margin-bottom:4px">XP questa settimana</p>
+        <p style="font-family:'EB Garamond',serif;font-size:1.375rem">${xpThisWeek}</p>
+        <p style="font-size:0.75rem;margin-top:4px">${xpArrow} vs settimana scorsa</p>
       </div>
       <div style="background:var(--surface-2);padding:12px;border-radius:var(--r-md)">
-        <p style="font-size:11px;color:var(--muted);margin-bottom:4px">Streak più lungo</p>
-        <p style="font-family:'EB Garamond',serif;font-size:22px">${longestStreak}gg</p>
-        <p style="font-size:11px;color:var(--hint);margin-top:4px">${longestStreak===P.streak&&P.streak>0?'Record attivo 🔥':'Attuale: '+P.streak+'gg'}</p>
+        <p style="font-size:0.75rem;color:var(--muted);margin-bottom:4px">Streak più lungo</p>
+        <p style="font-family:'EB Garamond',serif;font-size:1.375rem">${longestStreak}gg</p>
+        <p style="font-size:0.75rem;color:var(--hint);margin-top:4px">${longestStreak===P.streak&&P.streak>0?'Record attivo 🔥':'Attuale: '+P.streak+'gg'}</p>
       </div>
       ${topConcept?`<div style="background:var(--surface-2);padding:12px;border-radius:var(--r-md);grid-column:span 2">
-        <p style="font-size:11px;color:var(--muted);margin-bottom:4px">Concetto più praticato</p>
-        <button class="title-link" onclick="openConcept(${topConcept.id})" style="font-size:14px;font-weight:500">${topConcept.t} →</button>
-        <p style="font-size:11px;color:var(--hint);margin-top:3px">${topConcept.a} — ${topConceptEntry[1]} entr${topConceptEntry[1]===1?'y':'ies'}</p>
+        <p style="font-size:0.75rem;color:var(--muted);margin-bottom:4px">Concetto più praticato</p>
+        <button class="title-link" onclick="openConcept(${topConcept.id})" style="font-size:0.875rem;font-weight:500">${topConcept.t} →</button>
+        <p style="font-size:0.75rem;color:var(--hint);margin-top:3px">${topConcept.a} — ${topConceptEntry[1]} entr${topConceptEntry[1]===1?'y':'ies'}</p>
       </div>`:''}
     </div>
   </div>`;
 
   // Battle log
-  h+=`<div class="card" style="margin-bottom:12px"><p class="section-label">Battle log</p>
+  h+=`<div class="card" style="margin-bottom:12px"><h2 class="section-label">Battle log</h2>
     <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
-      <div style="background:#EAF3DE;padding:12px;border-radius:8px;text-align:center"><p style="font-family:'EB Garamond',serif;font-size:26px;color:#27500A">${v}</p><p style="font-size:12px;color:#3B6D11;margin-top:2px">Vittorie</p></div>
-      <div style="background:#FCEBEB;padding:12px;border-radius:8px;text-align:center"><p style="font-family:'EB Garamond',serif;font-size:26px;color:#791F1F">${sc}</p><p style="font-size:12px;color:#A32D2D;margin-top:2px">Sconfitte</p></div>
-      <div style="background:#E6F1FB;padding:12px;border-radius:8px;text-align:center"><p style="font-family:'EB Garamond',serif;font-size:26px;color:#0C447C">${ins}</p><p style="font-size:12px;color:#185FA5;margin-top:2px">Insights</p></div>
+      <div style="background:#EAF3DE;padding:12px;border-radius:8px;text-align:center"><p style="font-family:'EB Garamond',serif;font-size:1.625rem;color:#27500A">${v}</p><p style="font-size:0.75rem;color:#3B6D11;margin-top:2px">Vittorie</p></div>
+      <div style="background:#FCEBEB;padding:12px;border-radius:8px;text-align:center"><p style="font-family:'EB Garamond',serif;font-size:1.625rem;color:#791F1F">${sc}</p><p style="font-size:0.75rem;color:#A32D2D;margin-top:2px">Sconfitte</p></div>
+      <div style="background:#E6F1FB;padding:12px;border-radius:8px;text-align:center"><p style="font-family:'EB Garamond',serif;font-size:1.625rem;color:#0C447C">${ins}</p><p style="font-size:0.75rem;color:#185FA5;margin-top:2px">Insights</p></div>
     </div>
   </div>`;
 
   // Temi
   if(topT.length){
-    h+=`<div class="card" style="margin-bottom:12px"><p class="section-label">Temi più praticati</p>`;
+    h+=`<div class="card" style="margin-bottom:12px"><h2 class="section-label">Temi più praticati</h2>`;
     topT.forEach(([tag,cnt])=>{
       const w=Math.round((cnt/topT[0][1])*100);
       h+=`<div class="bar-row"><div class="bar-info"><span>${tag}</span><span>${cnt}</span></div><div class="bar-track"><div class="bar-fill" style="width:${w}%"></div></div></div>`;
@@ -1232,17 +1257,17 @@ function viewStats(){
   h+=renderPushCard();
   if(UI.canInstall){
     h+=`<div class="card" style="margin-top:1.25rem">
-      <p class="section-label">Installa l'app</p>
-      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">Aggiungi The Arena alla schermata home: si apre a tutto schermo, come un'app.</p>
-      <button class="btn-main" style="width:auto;font-size:13px" onclick="installApp()">📲 Installa</button>
+      <h2 class="section-label">Installa l'app</h2>
+      <p style="font-size:0.8125rem;color:var(--muted);margin-bottom:14px;line-height:1.6">Aggiungi The Arena alla schermata home: si apre a tutto schermo, come un'app.</p>
+      <button class="btn-main" style="width:auto;font-size:0.8125rem" onclick="installApp()">📲 Installa</button>
     </div>`;
   }
   h+=`<div class="card" style="margin-top:1.25rem">
-    <p class="section-label">Esporta i tuoi dati</p>
-    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">Scarica una copia locale del tuo diario come backup o per analizzarlo altrove.</p>
+    <h2 class="section-label">Esporta i tuoi dati</h2>
+    <p style="font-size:0.8125rem;color:var(--muted);margin-bottom:14px;line-height:1.6">Scarica una copia locale del tuo diario come backup o per analizzarlo altrove.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn-main" style="width:auto;font-size:13px" onclick="exportJSON()">↓ Esporta JSON</button>
-      <button class="btn-main" style="width:auto;font-size:13px;background:var(--surface-2);color:var(--text)" onclick="exportCSV()">↓ Esporta CSV</button>
+      <button class="btn-main" style="width:auto;font-size:0.8125rem" onclick="exportJSON()">↓ Esporta JSON</button>
+      <button class="btn-main" style="width:auto;font-size:0.8125rem;background:var(--surface-2);color:var(--text)" onclick="exportCSV()">↓ Esporta CSV</button>
     </div>
   </div>`;
   return h;
@@ -1533,18 +1558,18 @@ window.testPush = async () => {
   await reg.showNotification('⚔️ The Arena', {body:'Così ti arriverà il promemoria serale.', icon:'icons/icon-192.png', badge:'icons/icon-192.png', tag:'arena-test'});
 };
 function renderPushCard(){
-  const box = (body) => `<div class="card" style="margin-top:1.25rem"><p class="section-label">Promemoria serale</p>${body}</div>`;
-  const txt = t => `<p style="font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:${'14px'}">${t}</p>`;
+  const box = (body) => `<div class="card" style="margin-top:1.25rem"><h2 class="section-label">Promemoria serale</h2>${body}</div>`;
+  const txt = t => `<p style="font-size:0.8125rem;color:var(--muted);line-height:1.6;margin-bottom:${'14px'}">${t}</p>`;
   switch(UI.push){
     case 'needs-install': return box(txt("Su iPhone le notifiche funzionano solo con l'app installata: in Safari tocca <strong>Condividi → Aggiungi alla schermata Home</strong>, poi apri The Arena dall'icona e attivale da qui."));
     case 'denied': return box(txt("Le notifiche per The Arena sono bloccate. Riattivale da <strong>Impostazioni → Notifiche → Arena</strong>, poi torna qui."));
     case 'unsupported': return box(txt('Questo browser non supporta le notifiche push.'));
     case 'off': return box(txt('Ogni sera alle 20:30, se non hai ancora scritto la tua entry, ricevi un promemoria.')
-      + `<button class="btn-main" style="width:auto;font-size:13px" onclick="enablePush()" ${UI.syncing?'disabled':''}>🔔 Attiva promemoria</button>`);
+      + `<button class="btn-main" style="width:auto;font-size:0.8125rem" onclick="enablePush()" ${UI.syncing?'disabled':''}>🔔 Attiva promemoria</button>`);
     case 'on': return box(txt('✓ Attivo su questo dispositivo. Alle 20:30 ti avviso se non hai ancora scritto.')
       + `<div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn-main" style="width:auto;font-size:13px;background:var(--surface-2);color:var(--text)" onclick="testPush()">Prova notifica</button>
-          <button class="btn-main" style="width:auto;font-size:13px;background:var(--surface-2);color:var(--text)" onclick="disablePush()" ${UI.syncing?'disabled':''}>Disattiva</button>
+          <button class="btn-main" style="width:auto;font-size:0.8125rem;background:var(--surface-2);color:var(--text)" onclick="testPush()">Prova notifica</button>
+          <button class="btn-main" style="width:auto;font-size:0.8125rem;background:var(--surface-2);color:var(--text)" onclick="disablePush()" ${UI.syncing?'disabled':''}>Disattiva</button>
         </div>`);
     default: return '';
   }
@@ -1600,8 +1625,8 @@ async function boot(){
     console.error('Errore boot:', err);
     document.getElementById('root').innerHTML = `
       <div class="wrap" style="text-align:center;padding-top:4rem">
-        <p style="font-family:'EB Garamond',serif;font-size:20px;margin-bottom:8px">Qualcosa è andato storto</p>
-        <p style="font-size:13px;color:#6B6A65;margin-bottom:1.5rem">Controlla la connessione e riprova.</p>
+        <p style="font-family:'EB Garamond',serif;font-size:1.25rem;margin-bottom:8px">Qualcosa è andato storto</p>
+        <p style="font-size:0.8125rem;color:#6B6A65;margin-bottom:1.5rem">Controlla la connessione e riprova.</p>
         <button class="btn-main" style="width:auto" onclick="location.reload()">Ricarica la pagina</button>
       </div>`;
   }
