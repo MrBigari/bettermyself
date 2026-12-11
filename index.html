@@ -2,12 +2,26 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- PWA: installabile sulla schermata home -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#FAF9F6">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Arena">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>The Arena</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚔️</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<script>
+  // Registrato a parte: funziona anche se la libreria Supabase non si carica
+  if('serviceWorker' in navigator){
+    window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(err=>console.error('SW:',err)));
+  }
+</script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
@@ -895,6 +909,13 @@ function viewStats(){
   h+=`<div style="text-align:center;margin-top:1.5rem;display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
     <button class="reset-btn" onclick="resetAll()">Reset tutti i dati</button>
   </div>`;
+  if(UI.canInstall){
+    h+=`<div class="card" style="margin-top:1.25rem">
+      <p class="section-label">Installa l'app</p>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">Aggiungi The Arena alla schermata home: si apre a tutto schermo, come un'app.</p>
+      <button class="btn-main" style="width:auto;font-size:13px" onclick="installApp()">📲 Installa</button>
+    </div>`;
+  }
   h+=`<div class="card" style="margin-top:1.25rem">
     <p class="section-label">Esporta i tuoi dati</p>
     <p style="font-size:13px;color:var(--muted);margin-bottom:14px;line-height:1.6">Scarica una copia locale del tuo diario come backup o per analizzarlo altrove.</p>
@@ -1161,6 +1182,20 @@ async function boot(){
 
   _booting = false;
 }
+
+// ─── PWA ──────────────────────────────────────────────────────────────────────
+let _installPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{
+  e.preventDefault(); _installPrompt=e; UI.canInstall=true;
+  if(user && UI.view==='stats') render();
+});
+window.addEventListener('appinstalled',()=>{ _installPrompt=null; UI.canInstall=false; if(user) render(); });
+window.installApp=async()=>{
+  if(!_installPrompt) return;
+  const p=_installPrompt; _installPrompt=null;   // l'evento si può usare una sola volta
+  try{ await p.prompt(); await p.userChoice; }catch(err){ console.error(err); }
+  UI.canInstall=false; render();
+};
 
 boot();
 </script>
