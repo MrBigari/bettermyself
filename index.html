@@ -135,6 +135,14 @@
     line-height: 1.65; margin-top: 12px; outline: none; transition: border-color 0.15s;
   }
   textarea:focus { border-color: var(--accent); }
+  /* Campo di scrittura: si allarga quando lo tocchi e cresce mentre scrivi */
+  textarea.autogrow { resize: none; overflow: hidden; transition: min-height 0.2s ease; }
+  #log-txt { min-height: 120px; }
+  #log-txt:focus { min-height: 200px; }
+  .entry-q { display: inline; font-size: 12px; font-weight: 500; color: var(--muted); }
+  .guide-q { display: block; font-size: 13px; font-weight: 500; color: var(--text); margin-top: 14px; }
+  .guide-q + textarea { margin-top: 6px; min-height: 64px; }
+  .guide-q + textarea:focus { min-height: 110px; }
 
   /* ── Bottoni principali ── */
   .btn-main {
@@ -252,7 +260,7 @@ let C=[], user=null;
 let P={xp:0,streak:0,total:0};  // calcolato dalle entries, vedi refreshStats()
 let E=[], CR={}, N={};  // N: mappa concept_id → array di note
 let todayConceptId=null;
-let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',loadedDay:null,push:'unknown',filterTag:null,logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
+let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',gdraft:['','',''],guided:false,loadedDay:null,push:'unknown',filterTag:null,logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const lv = xp => LEVELS.find(l=>xp>=l.min&&xp<l.max)||LEVELS[4];
@@ -285,13 +293,60 @@ function flash(msg, isErr=false, ms=3000){
 }
 
 // Bozza dell'entry: sopravvive a errori di rete, cambi tab e chiusura dell'app
+// Domande della riflessione guidata
+const GUIDE = ['Cosa è successo?', 'Come hai applicato il concetto, o perché non ci sei riuscito?', 'Cosa farai diversamente la prossima volta?'];
 function loadDraft(){
-  try { const d = JSON.parse(localStorage.getItem('arena_draft')||'null'); UI.draft = (d && d.day===isoToday()) ? d.text : ''; } catch(e){ UI.draft = ''; }
+  try {
+    const d = JSON.parse(localStorage.getItem('arena_draft')||'null');
+    const ok = d && d.day===isoToday();
+    UI.draft = ok ? (d.text||'') : '';
+    UI.gdraft = ok && Array.isArray(d.g) ? d.g : ['','',''];
+    UI.guided = localStorage.getItem('arena_guided')==='1';
+  } catch(e){ UI.draft=''; UI.gdraft=['','','']; }
 }
-window.setDraft = text => {
-  UI.draft = text;
-  try { text ? localStorage.setItem('arena_draft', JSON.stringify({day:isoToday(), text})) : localStorage.removeItem('arena_draft'); } catch(e){}
+function persistDraft(){
+  try {
+    const has = UI.draft || UI.gdraft.some(x=>x);
+    has ? localStorage.setItem('arena_draft', JSON.stringify({day:isoToday(), text:UI.draft, g:UI.gdraft}))
+        : localStorage.removeItem('arena_draft');
+  } catch(e){}
+}
+function clearDraft(){ UI.draft=''; UI.gdraft=['','','']; persistDraft(); }
+window.setDraft = text => { UI.draft = text; persistDraft(); };
+window.setGuided = (i, text) => { UI.gdraft[i] = text; persistDraft(); };
+// Testo finale dell'entry: libero, oppure le domande con le rispettive risposte
+function composeEntry(){
+  if(!UI.guided) return UI.draft.trim();
+  return GUIDE.map((q,i) => [q, UI.gdraft[i].trim()]).filter(([,a]) => a).map(([q,a]) => `${q}\n${a}`).join('\n\n');
+}
+// Passa da scrittura libera a domande guida (e viceversa) senza perdere quello che hai già scritto
+window.toggleGuided = () => {
+  if(!UI.guided){
+    if(UI.draft.trim() && !UI.gdraft.some(x=>x.trim())){ UI.gdraft[0] = UI.draft; UI.draft = ''; }
+  } else {
+    const t = composeEntry();
+    if(t && !UI.draft.trim()) UI.draft = t;
+    UI.gdraft = ['','',''];
+  }
+  UI.guided = !UI.guided;
+  try { localStorage.setItem('arena_guided', UI.guided?'1':'0'); } catch(e){}
+  persistDraft(); render();
+  document.getElementById(UI.guided ? 'g0' : 'log-txt')?.focus();
 };
+// Nelle entries guidate, le domande vengono mostrate come piccoli titoli
+function fmtEntry(html){
+  const qs = new Set(GUIDE.map(escHtml));
+  return html.split('\n').map(l => qs.has(l) ? `<span class="entry-q">${l}</span>` : l).join('\n');
+}
+// Il campo cresce insieme al testo
+window.autoGrow = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; };
+// Apre la Sfida pronta per scrivere (usato dalla notifica serale)
+function goWrite(){
+  UI.view = 'today'; render();
+  if(loggedToday()) return;
+  const el = document.getElementById(UI.guided ? 'g0' : 'log-txt');
+  if(el){ el.scrollIntoView({block:'center'}); el.focus({preventScroll:true}); }
+}
 window.setNoteDraft = text => { UI.noteDraft = text; };
 window.setEditDraft = text => { UI.editDraft = text; };
 const typeColors = t => {
@@ -461,6 +516,7 @@ function render(){
   else h+=viewStats();
   h+=`</div>`;
   root.innerHTML=h;
+  root.querySelectorAll('textarea.autogrow').forEach(autoGrow);
 }
 
 function renderAuth(){
@@ -501,7 +557,7 @@ function viewToday(c){
         </div>
         <button onclick="startEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body)">Modifica</button>
       </div>
-      <p class="log-text">${escHtml(entry.text)}</p>
+      <p class="log-text">${fmtEntry(escHtml(entry.text))}</p>
     </div>
     <p style="font-size:13px;color:#A09F9A;text-align:center;padding:1rem">Torna domani per la prossima sfida. &nbsp;
       <button onclick="sv('library')" style="background:none;border:none;cursor:pointer;color:#1A1A18;font-size:13px;text-decoration:underline;font-family:var(--font-body)">Esplora la libreria</button></p>`;
@@ -528,13 +584,18 @@ function viewToday(c){
   } else {
     const types=['Vittoria','Sconfitta','Insight'];
     h+=`<div class="card">
-      <p class="section-label">Registra la tua esperienza</p>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px">
+        <p class="section-label" style="margin:0">Registra la tua esperienza</p>
+        <button class="link-btn" onclick="toggleGuided()">${UI.guided?'✎ Scrittura libera':'❓ Domande guida'}</button>
+      </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         ${types.map(tp=>{const isOn=UI.logType===tp;const col=typeColors(tp);
           return `<button class="type-btn" data-tp="${tp}" onclick="stype('${tp}')" style="${isOn?`background:${col.bg};color:${col.tx};border-color:${col.br};font-weight:500`:''}">${tp} <span style="font-size:11px;opacity:0.7">+${XP[tp]}</span></button>`;
         }).join('')}
       </div>
-      <textarea id="log-txt" oninput="setDraft(this.value)" placeholder="Descrivi un episodio, una riflessione, un errore o un successo collegato a questo concetto...">${escHtml(UI.draft)}</textarea>
+      ${UI.guided
+        ? GUIDE.map((q,i)=>`<label class="guide-q" for="g${i}">${q}</label><textarea id="g${i}" class="autogrow" rows="2" oninput="setGuided(${i},this.value);autoGrow(this)" placeholder="${i===0?'Facoltativo, ma aiuta':'Facoltativo'}">${escHtml(UI.gdraft[i])}</textarea>`).join('')
+        : `<textarea id="log-txt" class="autogrow" oninput="setDraft(this.value);autoGrow(this)" placeholder="Descrivi un episodio, una riflessione, un errore o un successo collegato a questo concetto...">${escHtml(UI.draft)}</textarea>`}
       <div style="margin-top:10px;display:flex;justify-content:flex-end">
         <button class="btn-main" style="width:auto" onclick="submitEntry()" ${UI.syncing?'disabled':''}>${UI.syncing?'Salvataggio…':'Registra nel diario'}</button>
       </div>
@@ -724,7 +785,7 @@ function viewLog(){
         </div>
         <span class="log-date">${d} &nbsp;+${e.xp} XP</span>
       </div>
-      <p class="log-text">${hi(e.text)}</p>
+      <p class="log-text">${fmtEntry(hi(e.text))}</p>
       ${c?`<p class="log-source">${c.a} — ${c.b}</p>`:''}
     </div>`;
   });
@@ -981,12 +1042,14 @@ window.logout=async()=>{
 
 window.submitEntry=async()=>{
   if(UI.syncing) return;                       // niente doppi tocchi
-  const ta=document.getElementById('log-txt');
-  const text=ta?.value?.trim();
-  if(!text){if(ta){ta.style.borderColor='#E24B4A';setTimeout(()=>ta.style.borderColor='',1500);}return;}
+  const text=composeEntry();
+  if(!text){
+    const ta=document.getElementById(UI.guided?'g0':'log-txt');
+    if(ta){ ta.style.borderColor='#E24B4A'; setTimeout(()=>ta.style.borderColor='',1500); ta.focus(); }
+    return;
+  }
   if(loggedToday()) return flash("Hai già registrato un'entry oggi.", true);
   const type=UI.logType, xpGain=XP[type], conceptId=todayConceptId;
-  setDraft(ta.value);
   UI.syncing=true; render();
   const {data:saved,error}=await saveEntry({cid:conceptId,type,text,xp:xpGain});
   UI.syncing=false;
@@ -998,7 +1061,7 @@ window.submitEntry=async()=>{
     console.error('saveEntry:', error.message);
     return flash('Salvataggio non riuscito. Controlla la connessione e riprova: il testo non è andato perso.', true, 6000);
   }
-  E.unshift(saved); refreshStats(); setDraft('');
+  E.unshift(saved); refreshStats(); clearDraft();
   await updateConceptReview(conceptId, type);  // il ripasso si aggiorna solo se l'entry è stata salvata
   flash(`+${xpGain} XP — ${type} registrata! Streak: ${P.streak} giorni.`, false, 3500);
 };
@@ -1111,7 +1174,7 @@ window.resetAll=async()=>{
   const res=await Promise.all(['entries','daily_log','concept_reviews','concept_notes']
     .map(t=>sb.from(t).delete().eq('user_id',user.id)));
   const failed=res.some(r=>r.error);
-  setDraft('');
+  clearDraft();
   try{ await loadUserData(); }catch(e){ console.error(e); }
   UI.syncing=false;
   flash(failed?'Reset incompleto: alcuni dati non sono stati cancellati. Riprova.':'Tutti i dati sono stati cancellati.', failed, 4000);
@@ -1244,6 +1307,11 @@ async function boot(){
     if(user) await loadUserData();
     render();
     if(user) refreshPushState().then(() => { if(UI.view==='stats') render(); });
+    // Aperta toccando il promemoria serale: vai dritto alla scrittura
+    if(user && new URLSearchParams(location.search).has('scrivi')){
+      history.replaceState(null, '', location.pathname);
+      goWrite();
+    }
 
     // 3. Ascolta i cambi di sessione DOPO il boot iniziale
     //    così non si innesca una seconda loadUserData() in parallelo
@@ -1285,6 +1353,9 @@ document.addEventListener('visibilitychange', async () => {
   try{ await loadUserData(); UI.editing=false; render(); }
   catch(err){ console.error(err); flash('Impossibile aggiornare i dati del nuovo giorno. Ricarica la pagina.', true, 6000); }
 });
+
+// Promemoria toccato mentre l'app era già aperta in background
+navigator.serviceWorker?.addEventListener('message', e => { if(e.data?.type==='scrivi' && user) goWrite(); });
 
 // ─── PWA ──────────────────────────────────────────────────────────────────────
 let _installPrompt=null;

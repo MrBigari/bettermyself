@@ -66,7 +66,7 @@ export async function run({ api, send, concepts, now = new Date(), mode = 'auto'
 
     for (const s of userSubs) {
       try {
-        await send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ ...message, url: './' }));
+        await send({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ ...message, url: './?scrivi=1' }));
         sent++;
         if (!test) await api('PATCH', `push_subscriptions?id=eq.${s.id}`, { last_reminder: today });
       } catch (err) {

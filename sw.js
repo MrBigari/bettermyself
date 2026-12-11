@@ -2,7 +2,7 @@
 // Strategia "prima la rete": scarica sempre la versione più recente dal server
 // e usa la copia salvata solo quando sei offline. Così non resti mai bloccato
 // su una versione vecchia del sito dopo un aggiornamento.
-const CACHE = 'arena-v2';
+const CACHE = 'arena-v3';
 const SHELL = ['./', './index.html', './concepts.json', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 
@@ -41,16 +41,17 @@ self.addEventListener('push', e => {
     icon: 'icons/icon-192.png',
     badge: 'icons/icon-192.png',
     tag: 'arena-reminder',          // una nuova notifica sostituisce la precedente
-    data: { url: data.url || './' }
+    data: { url: data.url || './?scrivi=1' }
   }));
 });
 
 // Tocco sulla notifica: riporta in primo piano l'app se è aperta, altrimenti la apre
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const url = new URL(e.notification.data?.url || './', self.registration.scope).href;
+  const url = new URL(e.notification.data?.url || './?scrivi=1', self.registration.scope).href;
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
     const open = list.find(c => c.url.startsWith(self.registration.scope));
-    return open ? open.focus() : clients.openWindow(url);
+    if (open) { open.postMessage({ type: 'scrivi' }); return open.focus(); }   // app già aperta: porta alla scrittura
+    return clients.openWindow(url);                                           // app chiusa: la apre già sulla scrittura
   }));
 });
