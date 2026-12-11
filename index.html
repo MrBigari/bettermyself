@@ -235,12 +235,14 @@ const LEVELS = [
   {n:'Gladiatore',min:2000,max:99999}
 ];
 const XP = {Vittoria:50,Sconfitta:30,Insight:20};
+// Chiave pubblica per le notifiche push (quella privata è solo nei segreti di GitHub)
+const VAPID_PUBLIC = 'BB5liAX3Cp4E43_wvLwOtS46oTu9r0bS5pap3pHiFISWQ62aQEWs80LQfnM89f2n5jn_jZ1_GOCteMKjPK9NGbk';
 
 let C=[], user=null;
 let P={xp:0,streak:0,total:0};  // calcolato dalle entries, vedi refreshStats()
 let E=[], CR={}, N={};  // N: mappa concept_id → array di note
 let todayConceptId=null;
-let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',loadedDay:null,filterTag:null,logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
+let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',loadedDay:null,push:'unknown',filterTag:null,logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const lv = xp => LEVELS.find(l=>xp>=l.min&&xp<l.max)||LEVELS[4];
@@ -922,6 +924,7 @@ function viewStats(){
   h+=`<div style="text-align:center;margin-top:1.5rem;display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
     <button class="reset-btn" onclick="resetAll()">Reset tutti i dati</button>
   </div>`;
+  h+=renderPushCard();
   if(UI.canInstall){
     h+=`<div class="card" style="margin-top:1.25rem">
       <p class="section-label">Installa l'app</p>
@@ -1142,6 +1145,82 @@ window.saveEdit=async()=>{
   flash('Entry aggiornata.', false, 3000);
 };
 
+// ─── Promemoria (notifiche push) ─────────────────────────────────────────────
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const b64ToU8 = b64 => { const p='='.repeat((4-b64.length%4)%4); const raw=atob((b64+p).replace(/-/g,'+').replace(/_/g,'/')); return Uint8Array.from(raw,c=>c.charCodeAt(0)); };
+async function saveSubscription(sub){
+  const j = sub.toJSON();
+  return (await sb.from('push_subscriptions').upsert(
+    {user_id:user.id, endpoint:j.endpoint, p256dh:j.keys.p256dh, auth:j.keys.auth}, {onConflict:'endpoint'})).error;
+}
+// Stato: needs-install (iPhone non installata) | unsupported | denied | off | on
+async function refreshPushState(){
+  try{
+    if(!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)){
+      UI.push = (isIOS && !isStandalone()) ? 'needs-install' : 'unsupported'; return;
+    }
+    if(Notification.permission === 'denied'){ UI.push = 'denied'; return; }
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    UI.push = sub ? 'on' : 'off';
+    if(sub && user) await saveSubscription(sub);   // si riallinea da solo se la riga su Supabase manca
+  }catch(err){ console.error('push state:', err); UI.push = 'unsupported'; }
+}
+window.enablePush = async () => {
+  if(UI.syncing) return;
+  try{
+    // Su iPhone il permesso va chiesto subito, dentro il tocco: nessun'altra attesa prima
+    const perm = await Notification.requestPermission();
+    if(perm !== 'granted'){ UI.push = perm==='denied' ? 'denied' : 'off'; return render(); }
+    UI.syncing = true; render();
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64ToU8(VAPID_PUBLIC)});
+    const error = await saveSubscription(sub);
+    if(error){ await sub.unsubscribe(); throw new Error(error.message); }
+    UI.syncing = false; UI.push = 'on';
+    flash('Promemoria attivato: alle 20:30 ti avviso se non hai ancora scritto.', false, 4500);
+  }catch(err){
+    console.error('enablePush:', err); UI.syncing = false;
+    flash('Non sono riuscito ad attivare i promemoria. Riprova.', true, 5000);
+  }
+};
+window.disablePush = async () => {
+  if(UI.syncing) return;
+  UI.syncing = true; render();
+  try{
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && await reg.pushManager.getSubscription();
+    if(sub){
+      const {error} = await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint);
+      if(error) throw new Error(error.message);
+      await sub.unsubscribe();
+    }
+    UI.syncing = false; UI.push = 'off'; flash('Promemoria disattivato.', false, 3000);
+  }catch(err){ console.error('disablePush:', err); UI.syncing = false; flash('Non sono riuscito a disattivare i promemoria. Riprova.', true, 5000); }
+};
+window.testPush = async () => {
+  const reg = await navigator.serviceWorker.ready;
+  await reg.showNotification('⚔️ The Arena', {body:'Così ti arriverà il promemoria serale.', icon:'icons/icon-192.png', badge:'icons/icon-192.png', tag:'arena-test'});
+};
+function renderPushCard(){
+  const box = (body) => `<div class="card" style="margin-top:1.25rem"><p class="section-label">Promemoria serale</p>${body}</div>`;
+  const txt = t => `<p style="font-size:13px;color:var(--muted);line-height:1.6;margin-bottom:${'14px'}">${t}</p>`;
+  switch(UI.push){
+    case 'needs-install': return box(txt("Su iPhone le notifiche funzionano solo con l'app installata: in Safari tocca <strong>Condividi → Aggiungi alla schermata Home</strong>, poi apri The Arena dall'icona e attivale da qui."));
+    case 'denied': return box(txt("Le notifiche per The Arena sono bloccate. Riattivale da <strong>Impostazioni → Notifiche → Arena</strong>, poi torna qui."));
+    case 'unsupported': return box(txt('Questo browser non supporta le notifiche push.'));
+    case 'off': return box(txt('Ogni sera alle 20:30, se non hai ancora scritto la tua entry, ricevi un promemoria.')
+      + `<button class="btn-main" style="width:auto;font-size:13px" onclick="enablePush()" ${UI.syncing?'disabled':''}>🔔 Attiva promemoria</button>`);
+    case 'on': return box(txt('✓ Attivo su questo dispositivo. Alle 20:30 ti avviso se non hai ancora scritto.')
+      + `<div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn-main" style="width:auto;font-size:13px;background:var(--surface-2);color:var(--text)" onclick="testPush()">Prova notifica</button>
+          <button class="btn-main" style="width:auto;font-size:13px;background:var(--surface-2);color:var(--text)" onclick="disablePush()" ${UI.syncing?'disabled':''}>Disattiva</button>
+        </div>`);
+    default: return '';
+  }
+}
+
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 let _booting = false;
 
@@ -1160,6 +1239,7 @@ async function boot(){
     user = session?.user ?? null;
     if(user) await loadUserData();
     render();
+    if(user) refreshPushState().then(() => { if(UI.view==='stats') render(); });
 
     // 3. Ascolta i cambi di sessione DOPO il boot iniziale
     //    così non si innesca una seconda loadUserData() in parallelo
@@ -1169,7 +1249,7 @@ async function boot(){
         // Evita il reload se è lo stesso utente già caricato
         if(incoming && incoming.id !== user?.id){
           user = incoming;
-          try{ await loadUserData(); render(); }
+          try{ await loadUserData(); render(); refreshPushState(); }
           catch(err){ console.error(err); flash('Errore nel caricamento dei dati. Ricarica la pagina.', true, 8000); }
         }
       } else if(event === 'SIGNED_OUT'){

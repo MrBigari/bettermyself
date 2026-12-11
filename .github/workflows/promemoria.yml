@@ -1,0 +1,37 @@
+name: Promemoria serale
+
+on:
+  schedule:
+    # GitHub usa l'orario UTC: due orari coprono sia l'ora legale (18:30 UTC) sia l'ora solare (19:30 UTC).
+    # Lo script invia solo dalle 20:00 italiane in poi e al massimo una volta al giorno.
+    - cron: '30 18 * * *'
+    - cron: '30 19 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "test = invia subito una notifica di prova · auto = controllo normale"
+        type: choice
+        options: [test, auto]
+        default: test
+
+permissions:
+  contents: read
+
+jobs:
+  promemoria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-save web-push@3
+      - run: node scripts/promemoria.mjs
+        env:
+          MODE: ${{ inputs.mode || 'auto' }}
+          SUPABASE_URL: https://hnwjosjjszchmmjwvarp.supabase.co
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          VAPID_PUBLIC_KEY: BB5liAX3Cp4E43_wvLwOtS46oTu9r0bS5pap3pHiFISWQ62aQEWs80LQfnM89f2n5jn_jZ1_GOCteMKjPK9NGbk
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: https://mrbigari.github.io/bettermyself/
