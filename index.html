@@ -158,6 +158,38 @@
   /* ── Flash ── */
   .flash { background: #EAF3DE; color: #27500A; padding: 11px 14px; border-radius: var(--r-md); margin-bottom: 1rem; font-size: 14px; font-weight: 500; animation: fadeIn 0.2s ease; }
   .flash.err { background: #FCEBEB; color: #791F1F; }
+  /* ── Celebrazioni ── */
+  /* "+20 XP" che sale verso l'header dopo il salvataggio */
+  .xp-float { position: fixed; z-index: 50; pointer-events: none; font-size: 13px; font-weight: 500; color: #27500A; background: #EAF3DE; padding: 4px 10px; border-radius: 20px; opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) { .xp-float { animation: xpRise 1.5s ease-out forwards; } }
+  @media (prefers-reduced-motion: reduce) { .xp-float { animation: xpFade 1.5s ease-out forwards; } }
+  @keyframes xpRise { 0% { opacity: 0; translate: 0 10px; } 15% { opacity: 1; translate: 0 0; } 75% { opacity: 1; translate: 0 -18px; } 100% { opacity: 0; translate: 0 -26px; } }
+  @keyframes xpFade { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
+  @media (prefers-reduced-motion: no-preference) { .chip.pop { animation: chipPop 0.6s ease-out; } }
+  @keyframes chipPop { 40% { scale: 1.12; } }
+  /* Finestra dei traguardi */
+  /* margin:auto rimette la centratura che il reset globale (* { margin:0 }) toglie */
+  dialog.cel { margin: auto; border: none; border-radius: 20px; padding: 2rem 1.5rem 1.5rem; width: calc(100% - 32px); max-width: 340px; text-align: center; background: var(--surface); color: var(--text); overflow: hidden;
+    opacity: 0; transition-property: opacity, scale, display, overlay; transition-duration: 0.3s; transition-timing-function: ease-out; transition-behavior: allow-discrete; }
+  dialog.cel[open] { opacity: 1; }
+  @starting-style { dialog.cel[open] { opacity: 0; } }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog.cel { scale: 0.9; }
+    dialog.cel[open] { scale: 1; }
+    @starting-style { dialog.cel[open] { scale: 0.9; } }
+  }
+  dialog.cel:modal { overscroll-behavior: contain; }
+  dialog.cel::backdrop { background-color: rgba(26,26,24,0); overflow: hidden; overscroll-behavior: contain; transition-property: background-color, display, overlay; transition-duration: 0.3s; transition-behavior: allow-discrete; }
+  dialog.cel[open]::backdrop { background-color: rgba(26,26,24,0.45); }
+  @starting-style { dialog.cel[open]::backdrop { background-color: rgba(26,26,24,0); } }
+  .cel-emoji { font-size: 52px; line-height: 1; margin-bottom: 14px; position: relative; }
+  .cel-kicker { font-size: 11px; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; position: relative; }
+  .cel-title { font-family: var(--font-display); font-size: 28px; font-weight: 400; line-height: 1.15; margin-bottom: 10px; position: relative; }
+  .cel-text { font-size: 14px; line-height: 1.6; color: var(--muted); margin-bottom: 1.5rem; position: relative; }
+  .cel-confetti { position: absolute; inset: 0; pointer-events: none; }
+  .cel-confetti i { position: absolute; top: -12px; width: 7px; height: 11px; border-radius: 2px; opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) { .cel-confetti i { animation: confetti var(--d) ease-in var(--w) forwards; } }
+  @keyframes confetti { 0% { opacity: 1; translate: 0 0; rotate: 0deg; } 100% { opacity: 0; translate: var(--x) 420px; rotate: var(--r); } }
   @keyframes fadeIn { from { opacity:0; transform:translateY(-4px); } to { opacity:1; transform:none; } }
 
   /* ── Badge e metriche ── */
@@ -242,6 +274,7 @@
 </head>
 <body>
 <div id="root"></div>
+<dialog id="celebrate" class="cel" closedby="any" aria-labelledby="cel-title"></dialog>
 <script>
 const SUPABASE_URL = 'https://hnwjosjjszchmmjwvarp.supabase.co';
 const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhud2pvc2pqc3pjaG1tand2YXJwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc2NTAyNjUsImV4cCI6MjA5MzIyNjI2NX0.wh7Oe4829cp6XAPDqKjDk_siYY4WGTtVVH35Hckx-EA';
@@ -405,6 +438,102 @@ async function deleteConceptNote(noteId, conceptId){
 // ─── Spaced repetition ────────────────────────────────────────────────────────
 // Concetti "fatti" = con almeno un'entry nel diario
 const doneConceptIds = () => new Set(E.map(e => e.concept_id));
+
+// ─── Celebrazioni ─────────────────────────────────────────────────────────────
+const LEVEL_EMOJI = {Soldato:'🛡️', Guerriero:'⚔️', Campione:'🏆', Gladiatore:'👑'};
+const STREAK_MILESTONES = {
+  3:'Tre giorni di fila: l\'abitudine sta prendendo forma.',
+  7:'Una settimana intera. Ora è una catena: non spezzarla.',
+  14:'Due settimane di pratica costante. Pochi arrivano fin qui.',
+  21:'Tre settimane: quello che era uno sforzo sta diventando naturale.',
+  30:'Un mese intero, ogni singolo giorno.',
+  50:'Cinquanta giorni. La costanza è diventata identità.',
+  100:'Cento giorni di fila. Questo è carattere.',
+  200:'Duecento giorni. Ormai l\'Arena è parte di te.',
+  365:'Un anno intero, ogni giorno. Leggendario.'
+};
+const EXPLORED_MILESTONES = [10, 25, 50];
+let celQueue = [];
+
+// Confronta lo stato prima e dopo un salvataggio e decide cosa festeggiare
+function collectMilestones(before, after){
+  const out = [];
+  const lb = lv(before.xp).n, la = lv(after.xp).n;
+  if(la !== lb && after.xp > before.xp){
+    const next = LEVELS[LEVELS.findIndex(l => l.n === la) + 1];
+    out.push({emoji: LEVEL_EMOJI[la] || '⭐', kicker: 'Nuovo livello', title: `Sei diventato ${la}`,
+      text: next ? `Hai raggiunto ${after.xp} XP. Prossimo traguardo: ${next.n} a ${next.min} XP.` : 'Il livello più alto dell\'Arena. Da qui in poi conta solo la costanza.'});
+  }
+  if(after.total === 1 && before.total === 0)
+    out.push({emoji:'🌱', kicker:'Prima entry', title:'La prima battaglia', text:'Hai scritto la tua prima entry. Da qui in poi, conta la costanza.'});
+  if(after.streak > before.streak && STREAK_MILESTONES[after.streak])
+    out.push({emoji:'🔥', kicker:'Streak', title:`${after.streak} giorni di fila`, text: STREAK_MILESTONES[after.streak]});
+  if(after.explored > before.explored){
+    if(after.explored === C.length)
+      out.push({emoji:'🏛️', kicker:'Libreria completata', title:`Tutti i ${C.length} concetti`, text:'Li hai esplorati tutti. Da domani l\'Arena inizia a riproporteli per il ripasso.'});
+    else if(EXPLORED_MILESTONES.includes(after.explored))
+      out.push({emoji:'📚', kicker:'Esplorazione', title:`${after.explored} concetti esplorati`, text:`Te ne mancano ${C.length - after.explored} per completare la Libreria.`});
+  }
+  return out;
+}
+const snapshot = () => ({xp:P.xp, streak:P.streak, total:P.total, explored:doneConceptIds().size});
+
+function showNextCelebration(){
+  const dlg = document.getElementById('celebrate');
+  const m = celQueue.shift();
+  if(!m || !dlg) return;
+  const colors = ['#C9A96E','#C0DD97','#B5D4F4','#F7C1C1','#1A1A18'];
+  const confetti = Array.from({length:28}, (_,i) =>
+    `<i style="left:${Math.random()*100}%;background:${colors[i%colors.length]};--d:${(1.4+Math.random()*1.2).toFixed(2)}s;--w:${(Math.random()*0.4).toFixed(2)}s;--x:${Math.round(Math.random()*80-40)}px;--r:${Math.round(Math.random()*720-360)}deg"></i>`).join('');
+  dlg.innerHTML = `<div class="cel-confetti" aria-hidden="true">${confetti}</div>
+    <p class="cel-emoji" aria-hidden="true">${m.emoji}</p>
+    <p class="cel-kicker">${escHtml(m.kicker)}</p>
+    <h2 id="cel-title" class="cel-title">${escHtml(m.title)}</h2>
+    <p class="cel-text">${escHtml(m.text)}</p>
+    <form method="dialog"><button class="btn-main" style="width:100%" autofocus>${celQueue.length ? 'Avanti' : 'Continua'}</button></form>`;
+  dlg.showModal();
+  try { navigator.vibrate?.(40); } catch(e){}
+}
+// Alla chiusura di una finestra, mostra il traguardo successivo (se ce n'è più di uno)
+document.getElementById('celebrate')?.addEventListener('close', () => setTimeout(showNextCelebration, 250));
+
+// Animazione XP: "+N XP" che sale, numero che conta, barra del livello che si riempie
+function animateXp(before, gained){
+  const chip = document.querySelectorAll('.topbar .chip')[1];
+  const bar = document.querySelector('.topbar-bar > div');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(chip){
+    const r = chip.getBoundingClientRect();
+    const f = document.createElement('div');
+    f.className = 'xp-float'; f.textContent = `+${gained} XP`;
+    f.style.top = (r.bottom + 6) + 'px'; f.style.right = (innerWidth - r.right) + 'px';
+    document.body.appendChild(f); setTimeout(() => f.remove(), 1600);
+    chip.classList.add('pop');
+    const num = chip.querySelector('strong');
+    if(num && !reduce){
+      const from = before.xp, to = P.xp, t0 = performance.now();
+      const step = t => { const k = Math.min(1, (t - t0) / 700); num.textContent = Math.round(from + (to - from) * k); if(k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }
+  }
+  if(bar){
+    const lb = lv(before.xp), la = lv(P.xp);
+    const pct = x => { const l = lv(x); return Math.min(100, Math.round((x - l.min) / (l.max - l.min) * 100)); };
+    if(lb.n === la.n){   // stesso livello: la barra parte dal valore precedente
+      bar.style.transition = 'none'; bar.style.width = pct(before.xp) + '%';
+      bar.getBoundingClientRect();
+      bar.style.transition = ''; bar.style.width = pct(P.xp) + '%';
+    }
+  }
+}
+function celebrate(before, gained){
+  if(gained > 0) animateXp(before, gained);
+  const ms = collectMilestones(before, snapshot());
+  if(!ms.length) return;
+  celQueue.push(...ms);
+  // Un attimo dopo, così si vede prima l'XP che sale
+  setTimeout(() => { if(!document.getElementById('celebrate')?.open) showNextCelebration(); }, gained > 0 ? 900 : 0);
+}
 const pickRandom = arr => arr[Math.floor(Math.random() * arr.length)];
 
 // Regola: prima tutti i concetti mai fatti; quando li hai fatti tutti, inizia il ripasso
@@ -1061,9 +1190,11 @@ window.submitEntry=async()=>{
     console.error('saveEntry:', error.message);
     return flash('Salvataggio non riuscito. Controlla la connessione e riprova: il testo non è andato perso.', true, 6000);
   }
+  const before=snapshot();
   E.unshift(saved); refreshStats(); clearDraft();
   await updateConceptReview(conceptId, type);  // il ripasso si aggiorna solo se l'entry è stata salvata
-  flash(`+${xpGain} XP — ${type} registrata! Streak: ${P.streak} giorni.`, false, 3500);
+  flash(`${type} registrata! Streak: ${P.streak} ${P.streak===1?'giorno':'giorni'}.`, false, 3500);
+  celebrate(before, xpGain);
 };
 
 window.updateLogSearch=val=>{
@@ -1206,10 +1337,12 @@ window.saveEdit=async()=>{
   const {error}=await sb.from('entries').update({type:newType,text,xp:XP[newType]}).eq('id',entry.id);
   UI.syncing=false;
   if(error){ console.error('saveEdit:',error.message); return flash('Modifica non salvata. Controlla la connessione e riprova.', true, 5000); }
+  const before=snapshot(), oldXp=entry.xp;
   entry.type=newType; entry.text=text; entry.xp=XP[newType];
   refreshStats();
   UI.editing=false; UI.editType=null; UI.editDraft=null;
   flash('Entry aggiornata.', false, 3000);
+  celebrate(before, XP[newType]-oldXp);   // es. da Insight a Vittoria: +30 XP, e magari un nuovo livello
 };
 
 // ─── Promemoria (notifiche push) ─────────────────────────────────────────────
