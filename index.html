@@ -58,6 +58,16 @@
   .auth-success { background: #EAF3DE; color: #27500A; border-radius: var(--r-md); padding: 10px 14px; font-size: 13px; margin-bottom: 14px; }
 
   /* ── Wordmark ── */
+  /* Barra superiore compatta: nome a sinistra, streak e livello a destra, barra XP sotto */
+  .topbar { display:block; width:100%; background:none; border:none; padding:0; margin-bottom:1.1rem; cursor:pointer; text-align:left; font:inherit; color:inherit; }
+  .topbar-row { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:10px; }
+  .topbar-name { font-family:var(--font-display); font-size:13px; letter-spacing:0.2em; text-transform:uppercase; color:var(--muted); white-space:nowrap; }
+  .topbar-stats { display:flex; align-items:center; gap:6px; min-width:0; }
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:4px 10px; border-radius:20px; background:var(--surface-2); font-size:12px; color:var(--text); white-space:nowrap; }
+  .chip.dim { opacity:0.5; }
+  .chip strong { font-weight:500; }
+  .topbar-bar { height:3px; background:var(--surface-2); border-radius:2px; overflow:hidden; }
+  .topbar-bar > div { height:3px; background:var(--accent); border-radius:2px; transition:width 0.4s ease; }
   .wordmark { font-family: var(--font-display); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: center; }
   .logout-btn { background: none; border: none; cursor: pointer; font-size: 12px; color: var(--hint); text-decoration: underline; font-family: var(--font-body); padding: 4px 0; min-height: 44px; display: flex; align-items: center; }
 
@@ -425,35 +435,18 @@ function render(){
   const te=todayEntry();
   const concept=C.find(c=>c.id===(te?te.concept_id:todayConceptId))||C[0], level=lv(P.xp);
   const pct=Math.min(100,Math.round(((P.xp-level.min)/(level.max-level.min))*100));
-  // Concetti esplorati = con almeno una entry
-  const exploredCount = new Set(E.map(e=>e.concept_id)).size;
-  const totalConcepts = C.length;
-  const exploredPct = totalConcepts ? Math.round((exploredCount/totalConcepts)*100) : 0;
-
+  const streakOk = loggedToday();   // fiamma piena se oggi hai già scritto, sbiadita se lo streak è a rischio
   let h=`<div class="wrap">`;
-  h+=`<div class="wordmark"><span>The Arena</span><button class="logout-btn" onclick="logout()">Esci (${user.email})</button></div>`;
-  h+=`<div class="header">
-    <div>
-      <p class="level-name">${level.n}</p>
-      <p class="xp-label">${P.xp} XP</p>
-      <div class="progress-bar"><div class="progress-fill" style="width:${pct}%"></div></div>
-      <p class="progress-hint">${level.max-P.xp<9999?level.max-P.xp+' XP al prossimo livello':'Livello massimo'}</p>
+  h+=`<button class="topbar" onclick="sv('stats')" aria-label="${level.n}, ${P.xp} XP, streak di ${P.streak} giorni. Apri le statistiche">
+    <div class="topbar-row">
+      <span class="topbar-name">The Arena</span>
+      <span class="topbar-stats">
+        <span class="chip${streakOk?'':' dim'}" title="${streakOk?'Streak':'Scrivi oggi per mantenere lo streak'}">🔥 <strong>${P.streak}</strong></span>
+        <span class="chip">${level.n} · <strong>${P.xp}</strong> XP</span>
+      </span>
     </div>
-    <div class="streak-block">
-      <p class="streak-num">${P.streak}</p>
-      <p class="streak-label">giorni streak</p>
-      <p class="streak-label" style="margin-top:8px">${P.total} entr${P.total===1?'y':'ies'}</p>
-    </div>
-  </div>
-  <div style="margin-bottom:1.25rem;padding-bottom:1.25rem;border-bottom:0.5px solid var(--border)">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
-      <span style="font-size:11px;color:var(--muted)">Concetti esplorati</span>
-      <span style="font-size:11px;color:var(--muted)">${exploredCount} di ${totalConcepts}</span>
-    </div>
-    <div style="height:4px;background:var(--surface-2);border-radius:2px;overflow:hidden">
-      <div style="width:${exploredPct}%;height:4px;background:var(--accent);border-radius:2px;transition:width 0.4s ease"></div>
-    </div>
-  </div>`;
+    <div class="topbar-bar" title="${level.max-P.xp<9999?level.max-P.xp+' XP al prossimo livello':'Livello massimo'}"><div style="width:${pct}%"></div></div>
+  </button>`;
 
   const views=[['today','⚔️','Sfida'],['library','📚','Libreria'],['log','📖','Diario'],['stats','📊','Stats']];
   h+=`<nav class="nav">`;
@@ -487,13 +480,12 @@ function renderAuth(){
 function viewToday(c){
   const alreadyLogged = loggedToday();
   let h=`<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px">
-      <div><p class="concept-author">${c.a} &mdash; <em>${c.b}</em></p><p class="concept-title">${c.t}</p></div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0">
-        <div style="text-align:right">${c.tags.map(t=>`<span class="tag">${t}</span>`).join('')}</div>
-        ${!alreadyLogged?`<button onclick="randomConcept()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap;min-height:32px">🎲 Cambia</button>`:''}
-      </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px">
+      <p class="concept-author" style="margin:0">${c.a} &mdash; <em>${c.b}</em></p>
+      ${!alreadyLogged?`<button onclick="randomConcept()" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap;min-height:32px">🎲 Cambia</button>`:''}
     </div>
+    <p class="concept-title" style="margin-bottom:6px">${c.t}</p>
+    <div style="margin-bottom:10px">${c.tags.map(t=>`<span class="tag">${escHtml(t)}</span>`).join('')}</div>
     <p class="concept-body">${c.d}</p>
     <div class="challenge-block"><p class="challenge-label">Sfida del giorno</p><p class="challenge-text">${c.ch}</p></div>
   </div>`;
@@ -880,6 +872,17 @@ function viewStats(){
     <div class="metric"><p class="metric-label">Streak attuale</p><p class="metric-val">${P.streak}gg</p><p class="metric-sub">Record: ${longestStreak}gg</p></div>
   </div>`;
 
+  // Concetti esplorati (prima stava nell'header)
+  const exploredCount = new Set(E.map(e=>e.concept_id)).size;
+  const exploredPct = C.length ? Math.round((exploredCount/C.length)*100) : 0;
+  h+=`<div class="card" style="margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px">
+      <p class="section-label" style="margin:0">Concetti esplorati</p>
+      <span style="font-size:12px;color:var(--muted)">${exploredCount} di ${C.length} · ${P.total} entr${P.total===1?'y':'ies'}</span>
+    </div>
+    <div class="topbar-bar" style="height:4px"><div style="width:${exploredPct}%;height:4px"></div></div>
+  </div>`;
+
   // Record storici
   h+=`<div class="card" style="margin-bottom:12px">
     <p class="section-label">Record personali</p>
@@ -922,6 +925,7 @@ function viewStats(){
   }
 
   h+=`<div style="text-align:center;margin-top:1.5rem;display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
+    <button class="reset-btn" onclick="logout()">Esci (${escHtml(user.email)})</button>
     <button class="reset-btn" onclick="resetAll()">Reset tutti i dati</button>
   </div>`;
   h+=renderPushCard();
