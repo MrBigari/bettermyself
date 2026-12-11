@@ -6,7 +6,9 @@
 <meta name="text-scale" content="scale">
 <!-- PWA: installabile sulla schermata home -->
 <link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#FAF9F6">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FAF9F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141412" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,8 +34,29 @@
     --r-md: 8px; --r-lg: 14px;
     --font-body: 'DM Sans', sans-serif;
     --font-display: 'EB Garamond', Georgia, serif;
+    /* Colori dei tipi di entry e piccoli accenti */
+    --win-bg: #EAF3DE; --win-tx: #27500A; --win-br: #C0DD97;
+    --loss-bg: #FCEBEB; --loss-tx: #791F1F; --loss-br: #F7C1C1;
+    --ins-bg: #E6F1FB; --ins-tx: #0C447C; --ins-br: #B5D4F4;
+    --mark: #FFF3CD; --nav-bg: rgba(250,249,246,0.95); --backdrop: rgba(26,26,24,0.45);
+    --flame: #B45309; --flame-fill: rgba(180,83,9,0.15);
+    color-scheme: light dark;
     --nav-h: 60px;
   }
+  /* ── Tema scuro: si attiva da solo quando l'iPhone è in modalità scura ── */
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141412; --surface: #1D1C19; --surface-2: #2A2924;
+      --border: rgba(255,255,255,0.1); --border-md: #7A776F;
+      --text: #ECE9E1; --muted: #A8A59C; --hint: #A8A59C; --accent: #ECE9E1;
+      --win-bg: #1E2A16; --win-tx: #B4DA8C; --win-br: #5E8A3C;
+      --loss-bg: #33191A; --loss-tx: #F2ABAB; --loss-br: #AD5252;
+      --ins-bg: #16243A; --ins-tx: #A6CBF2; --ins-br: #4A75A6;
+      --mark: #5C4A14; --nav-bg: rgba(20,20,18,0.92); --backdrop: rgba(0,0,0,0.6);
+      --flame: #F2A33A; --flame-fill: rgba(242,163,58,0.18);
+    }
+  }
+  mark { color: inherit; }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   /* iPhone: la base del testo segue "Dimensioni testo" delle Impostazioni (Dynamic Type) */
   /* solo su iPhone/iPad (-webkit-touch-callout esiste solo lì): su Safari per Mac la base sarebbe 13px */
@@ -58,8 +81,8 @@
   /* 16px previene lo zoom automatico su iOS */
   .field input { width: 100%; padding: 12px; border: 0.5px solid var(--border-md); border-radius: var(--r-md); font-family: var(--font-body); font-size: 1rem; background: var(--bg); color: var(--text); outline: none; transition: border-color 0.15s; min-height: 44px; }
   .field input:focus { border-color: var(--accent); }
-  .auth-error { background: #FCEBEB; color: #791F1F; border-radius: var(--r-md); padding: 10px 14px; font-size: 0.8125rem; margin-bottom: 14px; }
-  .auth-success { background: #EAF3DE; color: #27500A; border-radius: var(--r-md); padding: 10px 14px; font-size: 0.8125rem; margin-bottom: 14px; }
+  .auth-error { background: var(--loss-bg); color: var(--loss-tx); border-radius: var(--r-md); padding: 10px 14px; font-size: 0.8125rem; margin-bottom: 14px; }
+  .auth-success { background: var(--win-bg); color: var(--win-tx); border-radius: var(--r-md); padding: 10px 14px; font-size: 0.8125rem; margin-bottom: 14px; }
 
   /* ── Wordmark ── */
   /* Barra superiore compatta: nome a sinistra, streak e livello a destra, barra XP sotto */
@@ -91,7 +114,7 @@
   .nav {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
     display: flex;
-    background: rgba(250,249,246,0.95);
+    background: var(--nav-bg);
     backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     border-top: 0.5px solid var(--border);
     height: calc(var(--nav-h) + env(safe-area-inset-bottom));
@@ -112,7 +135,7 @@
   .nb.on .nb-icon .ico { stroke-width: 2.1; }
   .nb.on .nb-label { font-weight: 500; }
   /* Fiamma dello streak: ambra se oggi hai scritto, grigia se lo streak è a rischio */
-  .chip .flame { width: 15px; height: 15px; color: #B45309; fill: rgba(180,83,9,0.15); }
+  .chip .flame { width: 15px; height: 15px; color: var(--flame); fill: var(--flame-fill); }
   .chip.dim .flame { color: var(--muted); fill: none; filter: none; opacity: 1; }
   .nb .nb-label { font-size: 0.6875rem; }
   .nb.on { color: var(--text); }
@@ -177,11 +200,11 @@
   .btn-main:active { opacity: 0.7; }
 
   /* ── Flash ── */
-  .flash { background: #EAF3DE; color: #27500A; padding: 11px 14px; border-radius: var(--r-md); margin-bottom: 1rem; font-size: 0.875rem; font-weight: 500; animation: fadeIn 0.2s ease; }
-  .flash.err { background: #FCEBEB; color: #791F1F; }
+  .flash { background: var(--win-bg); color: var(--win-tx); padding: 11px 14px; border-radius: var(--r-md); margin-bottom: 1rem; font-size: 0.875rem; font-weight: 500; animation: fadeIn 0.2s ease; }
+  .flash.err { background: var(--loss-bg); color: var(--loss-tx); }
   /* ── Celebrazioni ── */
   /* "+20 XP" che sale verso l'header dopo il salvataggio */
-  .xp-float { position: fixed; z-index: 50; pointer-events: none; font-size: 0.8125rem; font-weight: 500; color: #27500A; background: #EAF3DE; padding: 4px 10px; border-radius: 20px; opacity: 0; }
+  .xp-float { position: fixed; z-index: 50; pointer-events: none; font-size: 0.8125rem; font-weight: 500; color: var(--win-tx); background: var(--win-bg); padding: 4px 10px; border-radius: 20px; opacity: 0; }
   @media (prefers-reduced-motion: no-preference) { .xp-float { animation: xpRise 1.5s ease-out forwards; } }
   @media (prefers-reduced-motion: reduce) { .xp-float { animation: xpFade 1.5s ease-out forwards; } }
   @keyframes xpRise { 0% { opacity: 0; translate: 0 10px; } 15% { opacity: 1; translate: 0 0; } 75% { opacity: 1; translate: 0 -18px; } 100% { opacity: 0; translate: 0 -26px; } }
@@ -201,7 +224,7 @@
   }
   dialog.cel:modal { overscroll-behavior: contain; }
   dialog.cel::backdrop { background-color: rgba(26,26,24,0); overflow: hidden; overscroll-behavior: contain; transition-property: background-color, display, overlay; transition-duration: 0.3s; transition-behavior: allow-discrete; }
-  dialog.cel[open]::backdrop { background-color: rgba(26,26,24,0.45); }
+  dialog.cel[open]::backdrop { background-color: var(--backdrop); }
   @starting-style { dialog.cel[open]::backdrop { background-color: rgba(26,26,24,0); } }
   .cel-emoji { font-size: 3.25rem; line-height: 1; margin-bottom: 14px; position: relative; }
   .cel-kicker { font-size: 0.75rem; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; position: relative; }
@@ -260,7 +283,7 @@
 
   /* ── Misc ── */
   .reset-btn { background: none; border: none; cursor: pointer; font-size: 0.75rem; color: var(--hint); text-decoration: underline; font-family: var(--font-body); min-height: 44px; }
-  .count-badge { background: #EAF3DE; color: #27500A; padding: 1px 7px; border-radius: 8px; font-size: 0.75rem; }
+  .count-badge { background: var(--win-bg); color: var(--win-tx); padding: 1px 7px; border-radius: 8px; font-size: 0.75rem; }
   /* Filtri per tema: una riga scorrevole su telefono, a capo su schermi larghi */
   .tag-row { display:flex; flex-wrap:nowrap; gap:2px; overflow-x:auto; scrollbar-width:none; margin:0 -1.25rem; padding:0 1.25rem; -webkit-overflow-scrolling:touch; }
   .tag-row::-webkit-scrollbar { display:none; }
@@ -428,9 +451,9 @@ function goWrite(){
 window.setNoteDraft = text => { UI.noteDraft = text; };
 window.setEditDraft = text => { UI.editDraft = text; };
 const typeColors = t => {
-  if(t==='Vittoria') return {bg:'#EAF3DE',tx:'#27500A',br:'#C0DD97'};
-  if(t==='Sconfitta') return {bg:'#FCEBEB',tx:'#791F1F',br:'#F7C1C1'};
-  return {bg:'#E6F1FB',tx:'#0C447C',br:'#B5D4F4'};
+  if(t==='Vittoria') return {bg:'var(--win-bg)',tx:'var(--win-tx)',br:'var(--win-br)'};
+  if(t==='Sconfitta') return {bg:'var(--loss-bg)',tx:'var(--loss-tx)',br:'var(--loss-br)'};
+  return {bg:'var(--ins-bg)',tx:'var(--ins-tx)',br:'var(--ins-br)'};
 };
 const traduciErrore = msg => {
   if(msg.includes('Invalid login')) return 'Email o password errati.';
@@ -543,7 +566,7 @@ function showNextCelebration(){
   const dlg = document.getElementById('celebrate');
   const m = celQueue.shift();
   if(!m || !dlg) return;
-  const colors = ['#C9A96E','#C0DD97','#B5D4F4','#F7C1C1','#1A1A18'];
+  const colors = ['#C9A96E','var(--win-br)','var(--ins-br)','var(--loss-br)','var(--text)'];
   const confetti = Array.from({length:28}, (_,i) =>
     `<i style="left:${Math.random()*100}%;background:${colors[i%colors.length]};--d:${(1.4+Math.random()*1.2).toFixed(2)}s;--w:${(Math.random()*0.4).toFixed(2)}s;--x:${Math.round(Math.random()*80-40)}px;--r:${Math.round(Math.random()*720-360)}deg"></i>`).join('');
   dlg.innerHTML = `<div class="cel-confetti" aria-hidden="true">${confetti}</div>
@@ -747,14 +770,14 @@ function viewToday(c){
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px">
         <div style="display:flex;align-items:center;gap:8px">
           <span class="badge" style="background:${col.bg};color:${col.tx}">${entry.type}</span>
-          <span style="font-size:0.8125rem;color:#6B6A65">Registrato oggi &mdash; +${entry.xp} XP</span>
+          <span style="font-size:0.8125rem;color:var(--muted)">Registrato oggi &mdash; +${entry.xp} XP</span>
         </div>
         <button onclick="startEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:0.75rem;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body)">Modifica</button>
       </div>
       <p class="log-text">${fmtEntry(escHtml(entry.text))}</p>
     </div>
     <p style="font-size:0.8125rem;color:var(--muted);text-align:center;padding:1rem">Torna domani per la prossima sfida. &nbsp;
-      <button onclick="sv('library')" style="background:none;border:none;cursor:pointer;color:#1A1A18;font-size:0.8125rem;text-decoration:underline;font-family:var(--font-body)">Esplora la libreria</button></p>`;
+      <button onclick="sv('library')" style="background:none;border:none;cursor:pointer;color:var(--text);font-size:0.8125rem;text-decoration:underline;font-family:var(--font-body)">Esplora la libreria</button></p>`;
 
   } else if(loggedToday() && UI.editing){
     const entry=todayEntry();
@@ -848,7 +871,7 @@ function hiNorm(text, q){
   const chars = [...text]; let out = '', last = 0, from = 0, k;
   while((k = n.indexOf(q, from)) !== -1){
     const a = map[k], b = map[k + q.length - 1] + 1;
-    if(a >= last){ out += escHtml(chars.slice(last, a).join('')) + '<mark style="background:#FFF3CD;border-radius:2px;padding:0 1px">' + escHtml(chars.slice(a, b).join('')) + '</mark>'; last = b; }
+    if(a >= last){ out += escHtml(chars.slice(last, a).join('')) + '<mark style="background:var(--mark);border-radius:2px;padding:0 1px">' + escHtml(chars.slice(a, b).join('')) + '</mark>'; last = b; }
     from = k + q.length;
   }
   return out + escHtml(chars.slice(last).join(''));
@@ -863,14 +886,14 @@ function conceptMatches(c, q){
 // Stato di un concetto: Oggi · ✓ Fatto (fase concetti nuovi) · ripasso (quando li hai fatti tutti)
 function statusBadge(c){
   const pill = (bg, tx, t) => `<span style="background:${bg};color:${tx};padding:1px 7px;border-radius:8px;font-size:0.75rem;white-space:nowrap">${t}</span>`;
-  if(c.id === todayConceptId && !loggedToday()) return pill('#E6F1FB','#0C447C','Oggi');
+  if(c.id === todayConceptId && !loggedToday()) return pill('var(--ins-bg)','var(--ins-tx)','Oggi');
   const done = doneConceptIds();
   if(!done.has(c.id)) return '';
-  if(done.size < C.length) return pill('#EAF3DE','#27500A','✓ Fatto');
+  if(done.size < C.length) return pill('var(--win-bg)','var(--win-tx)','✓ Fatto');
   const rev = CR[c.id];
-  if(!rev) return pill('#FCEBEB','#791F1F','Da ripassare');
+  if(!rev) return pill('var(--loss-bg)','var(--loss-tx)','Da ripassare');
   const diff = Math.round((new Date(rev.next_review) - new Date(isoToday())) / 864e5);
-  return diff <= 0 ? pill('#FCEBEB','#791F1F','Da ripassare') : `<span style="font-size:0.75rem;color:var(--hint)">Ripasso tra ${diff}gg</span>`;
+  return diff <= 0 ? pill('var(--loss-bg)','var(--loss-tx)','Da ripassare') : `<span style="font-size:0.75rem;color:var(--hint)">Ripasso tra ${diff}gg</span>`;
 }
 
 // ─── Pagina del singolo concetto: tutta la tua storia con un'idea ─────────────
@@ -986,7 +1009,7 @@ function viewLibrary(){
               ${n>0?`<span class="count-badge">${n} entr${n===1?'y':'ies'}</span>`:''}
               ${reviewHint}
             </div>
-            <p style="font-size:0.75rem;color:#6B6A65;font-style:italic">${c.b}</p>
+            <p style="font-size:0.75rem;color:var(--muted);font-style:italic">${c.b}</p>
           </div>
           ${!isToday && !alreadyLoggedToday ? `<button onclick="trainOnConcept(${c.id})" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:0.75rem;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap">Allenami →</button>` : ''}
         </div>
@@ -1069,7 +1092,7 @@ function viewLog(){
 
   const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
   // Prima fa l'escape del testo, poi evidenzia la ricerca sul testo già sicuro
-  const hi=txt=>{ const safe=escHtml(txt); return q?safe.replace(new RegExp(`(${esc(escHtml(q))})`,'gi'),'<mark style="background:#FFF3CD;border-radius:2px;padding:0 1px">$1</mark>'):safe; };
+  const hi=txt=>{ const safe=escHtml(txt); return q?safe.replace(new RegExp(`(${esc(escHtml(q))})`,'gi'),'<mark style="background:var(--mark);border-radius:2px;padding:0 1px">$1</mark>'):safe; };
 
   sorted.forEach(e=>{
     const c=C.find(x=>x.id===e.concept_id), col=typeColors(e.type);
@@ -1185,7 +1208,7 @@ function buildHeatmap(){
   h+=`<div style="display:flex;gap:14px;margin-top:12px;flex-wrap:wrap">`;
   [['Vittoria',typeBg('Vittoria')],['Insight',typeBg('Insight')],['Sconfitta',typeBg('Sconfitta')],['Nessuna',typeBg(null)]].forEach(([label,color])=>{
     h+=`<div style="display:flex;align-items:center;gap:5px;font-size:0.75rem;color:var(--muted)">
-      <div style="width:10px;height:10px;border-radius:2px;background:${color};border:0.5px solid rgba(0,0,0,0.08)"></div>${label}
+      <div style="width:10px;height:10px;border-radius:2px;background:${color};border:0.5px solid var(--border)"></div>${label}
     </div>`;
   });
   h+=`</div></div>`;
@@ -1203,7 +1226,7 @@ function viewStats(){
   const startOfLastWeek=new Date(startOfWeek); startOfLastWeek.setDate(startOfWeek.getDate()-7);
   const xpIn=(a,b)=>E.filter(e=>{const d=new Date(e.created_at);return d>=a&&d<b;}).reduce((s,e)=>s+e.xp,0);
   const xpThisWeek=xpIn(startOfWeek,new Date(now.getTime()+864e5)), xpLastWeek=xpIn(startOfLastWeek,startOfWeek), xpDelta=xpThisWeek-xpLastWeek;
-  const deltaTxt=xpDelta>0?`<span style="color:#27500A">↑ ${xpDelta}</span> rispetto alla scorsa`:xpDelta<0?`<span style="color:#791F1F">↓ ${-xpDelta}</span> rispetto alla scorsa`:'come la scorsa settimana';
+  const deltaTxt=xpDelta>0?`<span style="color:var(--win-tx)">↑ ${xpDelta}</span> rispetto alla scorsa`:xpDelta<0?`<span style="color:var(--loss-tx)">↓ ${-xpDelta}</span> rispetto alla scorsa`:'come la scorsa settimana';
   const explored=doneConceptIds().size, exploredPct=C.length?Math.round(explored/C.length*100):0;
   // Concetto più praticato e temi
   const conceptCount={}; E.forEach(e=>{conceptCount[e.concept_id]=(conceptCount[e.concept_id]||0)+1;});
@@ -1632,7 +1655,7 @@ async function boot(){
     document.getElementById('root').innerHTML = `
       <div class="wrap" style="text-align:center;padding-top:4rem">
         <p style="font-family:'EB Garamond',serif;font-size:1.25rem;margin-bottom:8px">Qualcosa è andato storto</p>
-        <p style="font-size:0.8125rem;color:#6B6A65;margin-bottom:1.5rem">Controlla la connessione e riprova.</p>
+        <p style="font-size:0.8125rem;color:var(--muted);margin-bottom:1.5rem">Controlla la connessione e riprova.</p>
         <button class="btn-main" style="width:auto" onclick="location.reload()">Ricarica la pagina</button>
       </div>`;
   }
