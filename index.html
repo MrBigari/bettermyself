@@ -336,61 +336,45 @@ async function deleteConceptNote(noteId, conceptId){
 }
 
 // ─── Spaced repetition ────────────────────────────────────────────────────────
+// Concetti "fatti" = con almeno un'entry nel diario
+const doneConceptIds = () => new Set(E.map(e => e.concept_id));
+const pickRandom = arr => arr[Math.floor(Math.random() * arr.length)];
+
+// Regola: prima tutti i concetti mai fatti; quando li hai fatti tutti, inizia il ripasso
 async function getTodayConcept(){
   const today = isoToday();
+  const exists = id => C.some(c => c.id === id);
   try {
+    // Già scelto per oggi? Resta quello per tutta la giornata
     const {data:existing} = await sb.from('daily_log')
       .select('concept_id').eq('user_id',user.id).eq('date',today).maybeSingle();
-    const exists = id => C.some(c => c.id === id);
     if(existing && exists(existing.concept_id)) return existing.concept_id;
 
     const {data:recentLog} = await sb.from('daily_log')
       .select('concept_id,date').eq('user_id',user.id)
-      .order('date',{ascending:false}).limit(30);
-
-    // Ultimi 3 giorni: anche i concetti "dovuti" vengono saltati se visti troppo di recente
-    const last3 = new Set((recentLog||[]).slice(0,3).map(r=>r.concept_id));
-    // Ultimi 30 giorni: usato per escludere i freschi
-    const last30 = new Set((recentLog||[]).map(r=>r.concept_id));
-
-    // Solo i ripassi di concetti ancora presenti in concepts.json
-    const validCR = Object.values(CR).filter(r => exists(r.concept_id));
-    const reviewedIds = new Set(validCR.map(r => r.concept_id));
-
-    // Priorità 1: dovuti E non visti negli ultimi 3 giorni
-    const dueFresh = validCR
-      .filter(r => r.next_review <= today && !last3.has(r.concept_id))
-      .sort((a,b) => a.next_review.localeCompare(b.next_review));
-
-    // Priorità 2: mai visti e non apparsi negli ultimi 30 giorni
-    const freshUnseen = C.filter(c => !reviewedIds.has(c.id) && !last30.has(c.id));
-
-    // Priorità 3: mai visti ma apparsi di recente (mostrati ma non completati)
-    const shownUnseen = C.filter(c => !reviewedIds.has(c.id) && last30.has(c.id));
-
-    // Priorità 4: dovuti anche se visti di recente (fallback)
-    const dueAll = validCR
-      .filter(r => r.next_review <= today)
-      .sort((a,b) => a.next_review.localeCompare(b.next_review));
-
-    // Priorità 5: tutti i recensiti, dal più "vecchio"
-    const allReviewed = [...validCR]
-      .sort((a,b) => a.next_review.localeCompare(b.next_review));
+      .order('date',{ascending:false}).limit(60);
+    const log = recentLog || [];
+    const shownLast7 = new Set(log.filter(r => r.date >= addDays(today,-7)).map(r => r.concept_id));
+    const lastShown = id => (log.find(r => r.concept_id === id) || {}).date || '0000-00-00';
+    const done = doneConceptIds();
 
     let conceptId;
-    if(dueFresh.length > 0){
-      conceptId = dueFresh[0].concept_id;
-    } else if(freshUnseen.length > 0){
-      const pool = freshUnseen.slice(0, Math.min(freshUnseen.length, 5));
-      conceptId = pool[Math.floor(Math.random() * pool.length)].id;
-    } else if(shownUnseen.length > 0){
-      conceptId = shownUnseen[0].id;
-    } else if(dueAll.length > 0){
-      conceptId = dueAll[0].concept_id;
-    } else if(allReviewed.length > 0){
-      conceptId = allReviewed[0].concept_id;
+    const notDone = C.filter(c => !done.has(c.id));
+    if(notDone.length){
+      // FASE 1 — concetti nuovi: a caso tra quelli non mostrati nell'ultima settimana,
+      // altrimenti quello proposto (e saltato) da più tempo
+      const fresh = notDone.filter(c => !shownLast7.has(c.id));
+      conceptId = fresh.length
+        ? pickRandom(fresh).id
+        : [...notDone].sort((a,b) => lastShown(a.id).localeCompare(lastShown(b.id)))[0].id;
     } else {
-      conceptId = C[0].id;
+      // FASE 2 — ripasso: tutti i concetti sono fatti, si usa la spaced repetition
+      const last3 = new Set(log.slice(0,3).map(r => r.concept_id));
+      const reviews = C.map(c => CR[c.id] || {concept_id:c.id, next_review:'0000-00-00'})  // senza ripasso = da rivedere subito
+        .sort((a,b) => a.next_review.localeCompare(b.next_review));
+      const due = reviews.filter(r => r.next_review <= today);
+      const dueFresh = due.filter(r => !last3.has(r.concept_id));
+      conceptId = (dueFresh[0] || due[0] || reviews.find(r => !last3.has(r.concept_id)) || reviews[0]).concept_id;
     }
 
     const {error} = await sb.from('daily_log').upsert({user_id:user.id, date:today, concept_id:conceptId});
@@ -398,7 +382,10 @@ async function getTodayConcept(){
     return conceptId;
   } catch(err) {
     console.error('getTodayConcept error:', err);
-    return C[0]?.id ?? 0;
+    // Ripiego casuale tra i non fatti (non più sempre il primo del file)
+    const done = doneConceptIds();
+    const pool = C.filter(c => !done.has(c.id));
+    return (pickRandom(pool.length ? pool : C) || {id:0}).id;
   }
 }
 
@@ -1043,14 +1030,20 @@ window.deleteNote=async(noteId,conceptId)=>{
 
 window.randomConcept=async()=>{
   if(loggedToday()) return;
-  // Carica gli ultimi 14 giorni per evitare ripetizioni recenti
   const {data:recentLog} = await sb.from('daily_log')
     .select('concept_id').eq('user_id',user.id)
     .order('date',{ascending:false}).limit(14);
   const recentIds = new Set((recentLog||[]).map(r=>r.concept_id));
-  // Pool: concetti non visti di recente e diversi dall'attuale
-  let pool = C.filter(c => !recentIds.has(c.id) && c.id !== todayConceptId);
-  if(!pool.length) pool = C.filter(c => c.id !== todayConceptId); // fallback
+  const done = doneConceptIds();
+  const others = C.filter(c => c.id !== todayConceptId);
+  // Priorità: non fatti e non visti di recente → non fatti → non visti di recente → qualsiasi
+  const tiers = [
+    others.filter(c => !done.has(c.id) && !recentIds.has(c.id)),
+    others.filter(c => !done.has(c.id)),
+    others.filter(c => !recentIds.has(c.id)),
+    others
+  ];
+  const pool = tiers.find(t => t.length) || [];
   if(!pool.length) return;
   const pick = pool[Math.floor(Math.random() * pool.length)];
   const {error} = await sb.from('daily_log').upsert({user_id:user.id, date:isoToday(), concept_id:pick.id});
