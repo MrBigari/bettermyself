@@ -107,6 +107,11 @@
 
   /* ── Cards ── */
   .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r-lg); padding: 1.1rem; margin-bottom: 10px; }
+  .title-link { background: none; border: none; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+  .title-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .back-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 13px; font-family: var(--font-body); padding: 6px 0; margin-bottom: 8px; min-height: 36px; }
+  .timeline { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 10px; }
+  .timeline span { width: 14px; height: 14px; border-radius: 3px; }
   .link-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 12px; font-family: var(--font-body); padding: 6px 2px; min-height: 32px; white-space: nowrap; }
   .link-btn:hover { color: var(--text); text-decoration: underline; }
   .note-item { border-left: 2px solid var(--border-md); padding: 8px 12px; margin-bottom: 8px; }
@@ -295,7 +300,7 @@ let C=[], user=null;
 let P={xp:0,streak:0,total:0};  // calcolato dalle entries, vedi refreshStats()
 let E=[], CR={}, N={};  // N: mappa concept_id → array di note
 let todayConceptId=null;
-let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',gdraft:['','',''],guided:false,loadedDay:null,push:'unknown',filterTag:null,libSearch:'',logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
+let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',gdraft:['','',''],guided:false,loadedDay:null,push:'unknown',filterTag:null,libSearch:'',logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null,conceptId:null,prevView:'library'};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const lv = xp => LEVELS.find(l=>xp>=l.min&&xp<l.max)||LEVELS[4];
@@ -636,13 +641,15 @@ function render(){
 
   const views=[['today','⚔️','Sfida'],['library','📚','Libreria'],['log','📖','Diario'],['stats','📊','Stats']];
   h+=`<nav class="nav">`;
-  views.forEach(([k,icon,l])=>h+=`<button class="nb${UI.view===k?' on':''}" onclick="sv('${k}')"><span class="nb-icon">${icon}</span><span class="nb-label">${l}</span></button>`);
+  const activeTab = UI.view==='concept' ? UI.prevView : UI.view;
+  views.forEach(([k,icon,l])=>h+=`<button class="nb${activeTab===k?' on':''}" onclick="sv('${k}')"><span class="nb-icon">${icon}</span><span class="nb-label">${l}</span></button>`);
   h+=`</nav>`;
   h+=`<div class="sync-badge">${UI.syncing?'⟳ Salvataggio in corso...':''}</div>`;
   if(UI.flash) h+=`<div class="flash${UI.flashErr?' err':''}" id="flash-msg" role="status">${escHtml(UI.flash)}</div>`;
 
   if(UI.view==='today') h+=viewToday(concept);
   else if(UI.view==='library') h+=viewLibrary();
+  else if(UI.view==='concept') h+=viewConcept();
   else if(UI.view==='log') h+=viewLog();
   else h+=viewStats();
   h+=`</div>`;
@@ -797,6 +804,77 @@ function conceptMatches(c, q){
   return q.split(/\s+/).filter(Boolean).every(w => hay.includes(w));   // più parole = tutte devono comparire
 }
 
+// Stato di un concetto: Oggi · ✓ Fatto (fase concetti nuovi) · ripasso (quando li hai fatti tutti)
+function statusBadge(c){
+  const pill = (bg, tx, t) => `<span style="background:${bg};color:${tx};padding:1px 7px;border-radius:8px;font-size:11px;white-space:nowrap">${t}</span>`;
+  if(c.id === todayConceptId && !loggedToday()) return pill('#E6F1FB','#0C447C','Oggi');
+  const done = doneConceptIds();
+  if(!done.has(c.id)) return '';
+  if(done.size < C.length) return pill('#EAF3DE','#27500A','✓ Fatto');
+  const rev = CR[c.id];
+  if(!rev) return pill('#FCEBEB','#791F1F','Da ripassare');
+  const diff = Math.round((new Date(rev.next_review) - new Date(isoToday())) / 864e5);
+  return diff <= 0 ? pill('#FCEBEB','#791F1F','Da ripassare') : `<span style="font-size:11px;color:var(--hint)">Ripasso tra ${diff}gg</span>`;
+}
+
+// ─── Pagina del singolo concetto: tutta la tua storia con un'idea ─────────────
+function viewConcept(){
+  const c = C.find(x => x.id === UI.conceptId);
+  if(!c) return `<div class="empty"><p>Concetto non trovato</p></div>`;
+  const entries = E.filter(e => e.concept_id === c.id).sort((a,b) => a.created_at.localeCompare(b.created_at));
+  const cnt = t => entries.filter(e => e.type === t).length;
+  const notes = N[c.id] || [];
+  const isToday = c.id === todayConceptId;
+  const back = {library:'Libreria', log:'Diario', stats:'Stats', today:'Sfida'}[UI.prevView] || 'Indietro';
+  const fmt = d => new Date(d).toLocaleDateString('it-IT', {day:'numeric', month:'long', year:'numeric'});
+
+  let h = `<button class="back-btn" onclick="closeConcept()">← ${back}</button>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px">
+      <p class="concept-author" style="margin:0">${c.a} &mdash; <em>${c.b}</em></p>
+      ${statusBadge(c)}
+    </div>
+    <h1 class="concept-title" style="margin-bottom:6px">${c.t}</h1>
+    <div style="margin-bottom:10px">${c.tags.map(t=>`<span class="tag" style="cursor:pointer" onclick="setTagFilter(${jsArg(t)});sv('library')">${escHtml(t)}</span>`).join('')}</div>
+    <p class="concept-body">${c.d}</p>
+    <div class="challenge-block"><p class="challenge-label">La sfida</p><p class="challenge-text">${c.ch}</p></div>
+    ${!isToday && !loggedToday() ? `<div style="margin-top:14px"><button class="btn-main" style="width:auto;font-size:13px" onclick="trainOnConcept(${c.id})">Allenami su questo →</button></div>` : ''}
+  </div>`;
+
+  // Il tuo percorso con questo concetto
+  if(entries.length){
+    const first = entries[0], last = entries[entries.length-1];
+    h += `<div class="card">
+      <p class="section-label">Il tuo percorso</p>
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+        ${[['Vittoria','Vittorie'],['Sconfitta','Sconfitte'],['Insight','Insights']].map(([t,l]) => { const col = typeColors(t);
+          return `<div style="background:${col.bg};padding:10px;border-radius:8px;text-align:center"><p style="font-family:var(--font-display);font-size:22px;color:${col.tx};line-height:1.1">${cnt(t)}</p><p style="font-size:11px;color:${col.tx};margin-top:2px">${l}</p></div>`; }).join('')}
+      </div>
+      <div class="timeline" aria-label="Sequenza delle entries, dalla prima all'ultima">${entries.map(e => `<span title="${localKey(e.created_at)}: ${e.type}" style="background:${typeColors(e.type).br}"></span>`).join('')}</div>
+      <p style="font-size:12px;color:var(--muted);margin-top:10px">${entries.length===1 ? `Unica entry: ${fmt(first.created_at)}` : `Prima volta: ${fmt(first.created_at)} · Ultima: ${fmt(last.created_at)}`}</p>
+    </div>`;
+    h += `<p class="section-label" style="margin:1.25rem 0 10px">Le tue entries · dalla prima all'ultima</p>`;
+    entries.forEach((e, i) => {
+      const col = typeColors(e.type);
+      h += `<div class="card">
+        <div class="log-meta">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="badge" style="background:${col.bg};color:${col.tx}">${e.type}</span>
+            <span style="font-size:12px;color:var(--hint)">#${i+1}</span>
+          </div>
+          <span class="log-date">${fmt(e.created_at)}</span>
+        </div>
+        <p class="log-text">${fmtEntry(escHtml(e.text))}</p>
+      </div>`;
+    });
+  } else {
+    h += `<div class="card"><p class="section-label">Il tuo percorso</p>
+      <p style="font-size:13px;color:var(--muted);line-height:1.6">Non hai ancora scritto entries su questo concetto.${!isToday && !loggedToday() ? ' Usa «Allenami su questo» per farlo diventare la sfida di oggi.' : ''}</p></div>`;
+  }
+  h += renderNotesSection(c.id);
+  return h;
+}
+
 function viewLibrary(){
   // Tutti i tag unici, ordinati per frequenza
   const tagCount = {};
@@ -842,18 +920,12 @@ function viewLibrary(){
       const n = E.filter(e=>e.concept_id===c.id).length;
       const rev = CR[c.id];
       const isToday = c.id===todayConceptId;
-      let reviewHint = '';
-      if(isToday) reviewHint = `<span style="background:#E6F1FB;color:#0C447C;padding:1px 7px;border-radius:8px;font-size:11px">Oggi</span>`;
-      else if(rev){
-        const diff = Math.round((new Date(rev.next_review)-new Date(isoToday()))/(1000*60*60*24));
-        if(diff<=0) reviewHint = `<span style="background:#FCEBEB;color:#791F1F;padding:1px 7px;border-radius:8px;font-size:11px">In scadenza</span>`;
-        else reviewHint = `<span style="font-size:11px;color:var(--hint)">Ritorna tra ${diff}gg</span>`;
-      }
+      const reviewHint = statusBadge(c);
       h += `<div class="card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:7px">
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px">
-              <p style="font-size:15px;font-weight:500">${hiNorm(c.t, hq)}</p>
+              <button class="title-link" onclick="openConcept(${c.id})" style="font-size:15px;font-weight:500">${hiNorm(c.t, hq)}</button>
               ${n>0?`<span class="count-badge">${n} entr${n===1?'y':'ies'}</span>`:''}
               ${reviewHint}
             </div>
@@ -949,7 +1021,7 @@ function viewLog(){
       <div class="log-meta">
         <div style="display:flex;align-items:center;gap:8px">
           <span class="badge" style="background:${col.bg};color:${col.tx}">${e.type}</span>
-          ${c?`<span class="log-concept">${hi(c.t)}</span>`:''}
+          ${c?`<button class="title-link log-concept" onclick="openConcept(${c.id})">${hi(c.t)}</button>`:''}
         </div>
         <span class="log-date">${d} &nbsp;+${e.xp} XP</span>
       </div>
@@ -1128,7 +1200,7 @@ function viewStats(){
       </div>
       ${topConcept?`<div style="background:var(--surface-2);padding:12px;border-radius:var(--r-md);grid-column:span 2">
         <p style="font-size:11px;color:var(--muted);margin-bottom:4px">Concetto più praticato</p>
-        <p style="font-size:14px;font-weight:500">${topConcept.t}</p>
+        <button class="title-link" onclick="openConcept(${topConcept.id})" style="font-size:14px;font-weight:500">${topConcept.t} →</button>
         <p style="font-size:11px;color:var(--hint);margin-top:3px">${topConcept.a} — ${topConceptEntry[1]} entr${topConceptEntry[1]===1?'y':'ies'}</p>
       </div>`:''}
     </div>
@@ -1178,6 +1250,14 @@ function viewStats(){
 
 // ─── Azioni ───────────────────────────────────────────────────────────────────
 window.sv=v=>{UI.view=v;UI.flash=null;render();};
+window.openConcept=id=>{
+  if(UI.view!=='concept') UI.prevView=UI.view;
+  UI.conceptId=id; UI.view='concept'; UI.flash=null; UI.noteOpen=null;
+  history.pushState({concept:id}, '');          // così lo swipe/tasto indietro torna alla schermata di prima
+  render(); scrollTo(0,0);
+};
+window.closeConcept=()=>{ if(history.state?.concept!==undefined) history.back(); else { UI.view=UI.prevView; render(); } };
+window.addEventListener('popstate', () => { if(UI.view==='concept'){ UI.view=UI.prevView; render(); } });
 window.stype=t=>{
   UI.logType=t;
   document.querySelectorAll('[data-tp]').forEach(btn=>{
