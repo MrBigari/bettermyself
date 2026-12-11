@@ -97,6 +97,9 @@
 
   /* ── Cards ── */
   .card { background: var(--surface); border: 0.5px solid var(--border); border-radius: var(--r-lg); padding: 1.1rem; margin-bottom: 10px; }
+  .link-btn { background: none; border: none; cursor: pointer; color: var(--muted); font-size: 12px; font-family: var(--font-body); padding: 6px 2px; min-height: 32px; white-space: nowrap; }
+  .link-btn:hover { color: var(--text); text-decoration: underline; }
+  .note-item { border-left: 2px solid var(--border-md); padding: 8px 12px; margin-bottom: 8px; }
   .tag { display: inline-block; padding: 2px 9px; background: var(--surface-2); color: var(--muted); border-radius: 10px; font-size: 11px; margin: 2px 2px 2px 0; }
 
   /* ── Concetto del giorno ── */
@@ -176,6 +179,11 @@
   /* ── Misc ── */
   .reset-btn { background: none; border: none; cursor: pointer; font-size: 12px; color: var(--hint); text-decoration: underline; font-family: var(--font-body); min-height: 44px; }
   .count-badge { background: #EAF3DE; color: #27500A; padding: 1px 7px; border-radius: 8px; font-size: 11px; }
+  /* Filtri per tema: una riga scorrevole su telefono, a capo su schermi larghi */
+  .tag-row { display:flex; flex-wrap:nowrap; gap:2px; overflow-x:auto; scrollbar-width:none; margin:0 -1.25rem; padding:0 1.25rem; -webkit-overflow-scrolling:touch; }
+  .tag-row::-webkit-scrollbar { display:none; }
+  .tag-row .tag-filter { flex-shrink:0; white-space:nowrap; }
+  @media (min-width: 640px) { .tag-row { flex-wrap:wrap; overflow:visible; margin:0; padding:0; } }
   .tag-filter { display:inline-block; padding:7px 12px; border-radius:20px; font-size:12px; cursor:pointer; border:0.5px solid var(--border-md); background:none; color:var(--muted); font-family:var(--font-body); transition:all 0.15s; margin:3px; min-height: 36px; }
   .tag-filter:hover { border-color:var(--accent); color:var(--text); }
   .tag-filter.on { background:var(--text); color:var(--bg); border-color:var(--text); }
@@ -556,35 +564,41 @@ function viewToday(c){
   return h;
 }
 
-function renderNotesSection(conceptId){
+// Elenco note + form di inserimento (condiviso tra Sfida del giorno e Libreria)
+function renderNotesList(conceptId){
   const notes = N[conceptId] || [];
-  const isOpen = UI.noteOpen === conceptId;
-  let h = `<div class="card">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:${notes.length||isOpen?'12px':'0'}">
-      <p class="section-label" style="margin:0">Note personali ${notes.length?`<span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--hint);font-size:11px">(${notes.length})</span>`:''}</p>
-      ${!isOpen?`<button onclick="openNote(${conceptId})" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);min-height:36px">+ Aggiungi</button>`:''}
-    </div>`;
-  // Note esistenti
+  let h = '';
   notes.forEach(n=>{
     const d = new Date(n.created_at).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
-    h+=`<div style="border-left:2px solid var(--border-md);padding:8px 12px;margin-bottom:8px;position:relative">
+    h+=`<div class="note-item">
       <p style="font-size:13px;line-height:1.6;color:var(--text);white-space:pre-wrap">${escHtml(n.text)}</p>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
         <span style="font-size:11px;color:var(--hint)">${d}</span>
-        <button onclick="deleteNote(${n.id},${conceptId})" style="background:none;border:none;cursor:pointer;font-size:11px;color:var(--hint);font-family:var(--font-body);padding:2px 6px">Elimina</button>
+        <button class="link-btn" style="font-size:11px;color:var(--hint)" onclick="deleteNote(${n.id},${conceptId})">Elimina</button>
       </div>
     </div>`;
   });
-  // Form aggiunta nota
-  if(isOpen){
+  if(UI.noteOpen === conceptId){
     h+=`<textarea id="note-txt" oninput="setNoteDraft(this.value)" placeholder="Scrivi una nota, un collegamento, un pensiero su questo concetto..." style="min-height:75px">${escHtml(UI.noteDraft)}</textarea>
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:8px">
       <button onclick="closeNote()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:13px;padding:8px 14px;border-radius:var(--r-md);font-family:var(--font-body)">Annulla</button>
       <button class="btn-main" style="width:auto" onclick="submitNote(${conceptId})" ${UI.syncing?'disabled':''}>Salva nota</button>
     </div>`;
   }
-  h+=`</div>`;
   return h;
+}
+
+// Sfida del giorno: sezione note completa, sempre visibile
+function renderNotesSection(conceptId){
+  const notes = N[conceptId] || [];
+  const isOpen = UI.noteOpen === conceptId;
+  return `<div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:${notes.length||isOpen?'12px':'0'}">
+      <p class="section-label" style="margin:0">Note personali ${notes.length?`<span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--hint);font-size:11px">(${notes.length})</span>`:''}</p>
+      ${!isOpen?`<button onclick="openNote(${conceptId})" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);min-height:36px">+ Aggiungi</button>`:''}
+    </div>
+    ${renderNotesList(conceptId)}
+  </div>`;
 }
 
 function viewLibrary(){
@@ -599,7 +613,7 @@ function viewLibrary(){
 
   let h = `<div style="margin-bottom:1.25rem">`;
   h += `<p class="section-label" style="margin-bottom:8px">Filtra per tema</p>`;
-  h += `<div style="display:flex;flex-wrap:wrap;gap:2px">`;
+  h += `<div class="tag-row">`;
   h += `<button class="tag-filter${!UI.filterTag?' on':''}" onclick="setTagFilter(null)">Tutti (${C.length})</button>`;
   allTags.forEach(tag => {
     const cnt = C.filter(c=>c.tags.includes(tag)).length;
@@ -638,8 +652,11 @@ function viewLibrary(){
           ${!isToday && !alreadyLoggedToday ? `<button onclick="trainOnConcept(${c.id})" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap">Allenami →</button>` : ''}
         </div>
         <p style="font-size:13px;line-height:1.7;margin-bottom:8px">${c.d}</p>
-        <div style="margin-bottom:${(N[c.id]&&N[c.id].length)||UI.noteOpen===c.id?'10px':'0'}">${c.tags.map(t=>`<span class="tag" style="cursor:pointer" onclick="setTagFilter(${jsArg(t)})">${escHtml(t)}</span>`).join('')}</div>
-        ${renderNotesSection(c.id)}
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div>${c.tags.map(t=>`<span class="tag" style="cursor:pointer" onclick="setTagFilter(${jsArg(t)})">${escHtml(t)}</span>`).join('')}</div>
+          ${UI.noteOpen!==c.id?`<button class="link-btn" onclick="openNote(${c.id})">+ Nota${(N[c.id]||[]).length?` (${N[c.id].length})`:''}</button>`:''}
+        </div>
+        ${(N[c.id]||[]).length||UI.noteOpen===c.id?`<div style="margin-top:10px">${renderNotesList(c.id)}</div>`:''}
       </div>`;
     });
   });
@@ -647,12 +664,6 @@ function viewLibrary(){
 }
 
 function viewLog(){
-  const typeColors2 = {
-    'Vittoria': {bg:'#EAF3DE',tx:'#27500A',br:'#C0DD97'},
-    'Sconfitta': {bg:'#FCEBEB',tx:'#791F1F',br:'#F7C1C1'},
-    'Insight':   {bg:'#E6F1FB',tx:'#0C447C',br:'#B5D4F4'},
-  };
-
   // Conteggi per tipo
   const counts = {tutti:E.length, Vittoria:0, Sconfitta:0, Insight:0};
   E.forEach(e=>{ if(counts[e.type]!==undefined) counts[e.type]++; });
@@ -672,7 +683,7 @@ function viewLog(){
 
   // Pills filtro tipo
   let h=`<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">`;
-  [['tutti','Tutte',null],['Vittoria','Vittorie',typeColors2.Vittoria],['Sconfitta','Sconfitte',typeColors2.Sconfitta],['Insight','Insights',typeColors2.Insight]].forEach(([key,label,col])=>{
+  [['tutti','Tutte',null],['Vittoria','Vittorie',typeColors('Vittoria')],['Sconfitta','Sconfitte',typeColors('Sconfitta')],['Insight','Insights',typeColors('Insight')]].forEach(([key,label,col])=>{
     const isOn = UI.logFilter===key;
     const bg = isOn && col ? col.bg : isOn ? 'var(--text)' : 'none';
     const tx = isOn && col ? col.tx : isOn ? 'var(--bg)' : 'var(--muted)';
@@ -786,12 +797,8 @@ function buildHeatmap(){
     }
   });
 
-  const typeBg=t=>{
-    if(t==='Vittoria') return '#C0DD97';
-    if(t==='Sconfitta') return '#F7C1C1';
-    if(t==='Insight') return '#B5D4F4';
-    return 'var(--surface-2)';
-  };
+  // Il colore della casella è il "bordo" del tipo: stessa palette del resto dell'app
+  const typeBg=t=> t ? typeColors(t).br : 'var(--surface-2)';
 
   const daysLogged=Object.keys(entryMap).filter(k=>k>=weeks[0]?.key).length;
   const totalDays=weeks.flat().filter(d=>!d.future).length;
@@ -834,7 +841,7 @@ function buildHeatmap(){
 
   // Legenda
   h+=`<div style="display:flex;gap:14px;margin-top:12px;flex-wrap:wrap">`;
-  [['Vittoria','#C0DD97'],['Insight','#B5D4F4'],['Sconfitta','#F7C1C1'],['Nessuna','var(--surface-2)']].forEach(([label,color])=>{
+  [['Vittoria',typeBg('Vittoria')],['Insight',typeBg('Insight')],['Sconfitta',typeBg('Sconfitta')],['Nessuna',typeBg(null)]].forEach(([label,color])=>{
     h+=`<div style="display:flex;align-items:center;gap:5px;font-size:11px;color:var(--muted)">
       <div style="width:10px;height:10px;border-radius:2px;background:${color};border:0.5px solid rgba(0,0,0,0.08)"></div>${label}
     </div>`;
