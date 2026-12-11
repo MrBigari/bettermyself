@@ -149,7 +149,7 @@
   .log-date { font-size: 12px; color: var(--hint); }
   .log-concept { font-size: 13px; font-weight: 500; }
   .log-source { font-size: 11px; color: var(--hint); font-style: italic; margin-top: 8px; }
-  .log-text { font-size: 14px; line-height: 1.65; }
+  .log-text { font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
 
   /* ── Bar chart ── */
   .bar-row { margin-bottom: 12px; }
@@ -226,6 +226,10 @@ const isoToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 };
 const todayStr = () => new Date().toDateString();
+// Data locale YYYY-MM-DD (evita gli sfasamenti UTC)
+const localKey = d => new Date(d).toLocaleDateString('sv-SE');
+// Escape del testo scritto dall'utente prima di inserirlo nell'HTML
+const escHtml = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const loggedToday = () => E.some(e=>new Date(e.created_at).toDateString()===todayStr() && e.concept_id===todayConceptId);
 const typeColors = t => {
   if(t==='Vittoria') return {bg:'#EAF3DE',tx:'#27500A',br:'#C0DD97'};
@@ -246,14 +250,23 @@ async function loadUserData(){
     const uid = user.id;
     const {data:prof} = await sb.from('profiles').select('*').eq('id',uid).single();
     if(prof) P = {xp:prof.xp||0, streak:prof.streak||0, last_date:prof.last_date||'', total:prof.total||0};
-    const {data:entries} = await sb.from('entries').select('*').eq('user_id',uid).order('created_at',{ascending:false}).limit(200);
-    if(entries) E = entries;
+    // Carica tutte le entries a blocchi da 1000 (limite massimo per singola richiesta Supabase)
+    E = [];
+    for(let from=0;;from+=1000){
+      const {data:page,error} = await sb.from('entries').select('*').eq('user_id',uid)
+        .order('created_at',{ascending:false}).range(from,from+999);
+      if(error){ console.error('entries load error:',error.message); break; }
+      E = E.concat(page||[]);
+      if(!page || page.length<1000) break;
+    }
     const {data:reviews} = await sb.from('concept_reviews').select('*').eq('user_id',uid);
     CR = {};
     if(reviews) reviews.forEach(r => CR[r.concept_id] = r);
     const {data:notes} = await sb.from('concept_notes').select('*').eq('user_id',uid).order('created_at',{ascending:true});
     N = {};
     if(notes) notes.forEach(n => { if(!N[n.concept_id]) N[n.concept_id]=[]; N[n.concept_id].push(n); });
+    const yest = new Date(); yest.setDate(yest.getDate()-1);
+    if(P.last_date && P.last_date!==todayStr() && P.last_date!==yest.toDateString()) P.streak = 0;
     todayConceptId = await getTodayConcept();
   } catch(err) {
     console.error('loadUserData error:', err);
@@ -462,7 +475,7 @@ function viewToday(c){
         </div>
         <button onclick="startEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:4px 10px;border-radius:var(--r-md);font-family:var(--font-body)">Modifica</button>
       </div>
-      <p class="log-text">${entry.text}</p>
+      <p class="log-text">${escHtml(entry.text)}</p>
     </div>
     <p style="font-size:13px;color:#A09F9A;text-align:center;padding:1rem">Torna domani per la prossima sfida. &nbsp;
       <button onclick="sv('library')" style="background:none;border:none;cursor:pointer;color:#1A1A18;font-size:13px;text-decoration:underline;font-family:var(--font-body)">Esplora la libreria</button></p>`;
@@ -479,7 +492,7 @@ function viewToday(c){
           return `<button class="type-btn" data-tp="${tp}" onclick="setEditType('${tp}')" style="${isOn?`background:${col.bg};color:${col.tx};border-color:${col.br};font-weight:500`:''}">${tp}</button>`;
         }).join('')}
       </div>
-      <textarea id="edit-txt" placeholder="Modifica la tua riflessione...">${entry.text}</textarea>
+      <textarea id="edit-txt" placeholder="Modifica la tua riflessione...">${escHtml(entry.text)}</textarea>
       <div style="margin-top:10px;display:flex;gap:8px;justify-content:flex-end">
         <button onclick="cancelEdit()" style="background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:14px;padding:9px 16px;border-radius:var(--r-md);font-family:var(--font-body)">Annulla</button>
         <button class="btn-main" style="width:auto" onclick="saveEdit()">Salva modifiche</button>
@@ -518,7 +531,7 @@ function renderNotesSection(conceptId){
   notes.forEach(n=>{
     const d = new Date(n.created_at).toLocaleDateString('it-IT',{day:'numeric',month:'short'});
     h+=`<div style="border-left:2px solid var(--border-md);padding:8px 12px;margin-bottom:8px;position:relative">
-      <p style="font-size:13px;line-height:1.6;color:var(--text)">${n.text}</p>
+      <p style="font-size:13px;line-height:1.6;color:var(--text);white-space:pre-wrap">${escHtml(n.text)}</p>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
         <span style="font-size:11px;color:var(--hint)">${d}</span>
         <button onclick="deleteNote(${n.id},${conceptId})" style="background:none;border:none;cursor:pointer;font-size:11px;color:var(--hint);font-family:var(--font-body);padding:2px 6px">Elimina</button>
@@ -642,7 +655,7 @@ function viewLog(){
   </div>`;
 
   if(!E.length) return h+`<div class="empty"><p>Il diario è vuoto</p><p>Completa la sfida del giorno per iniziare.</p></div>`;
-  if(!filtered.length) return h+`<div class="empty"><p>Nessun risultato</p><p style="font-size:13px">${q?`Nessuna entry corrisponde a "<em>${UI.logSearch}</em>".`:'Nessuna entry per questo filtro.'}</p></div>`;
+  if(!filtered.length) return h+`<div class="empty"><p>Nessun risultato</p><p style="font-size:13px">${q?`Nessuna entry corrisponde a "<em>${escHtml(UI.logSearch)}</em>".`:'Nessuna entry per questo filtro.'}</p></div>`;
 
   // Ordinamento
   const sortOptions=[['date_desc','Recenti'],['date_asc','Meno recenti'],['concept','Concetto A→Z'],['xp','XP ↓']];
@@ -668,7 +681,8 @@ function viewLog(){
   </div>`;
 
   const esc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-  const hi=txt=>q?txt.replace(new RegExp(`(${esc(q)})`,'gi'),'<mark style="background:#FFF3CD;border-radius:2px;padding:0 1px">$1</mark>'):txt;
+  // Prima fa l'escape del testo, poi evidenzia la ricerca sul testo già sicuro
+  const hi=txt=>{ const safe=escHtml(txt); return q?safe.replace(new RegExp(`(${esc(escHtml(q))})`,'gi'),'<mark style="background:#FFF3CD;border-radius:2px;padding:0 1px">$1</mark>'):safe; };
 
   sorted.forEach(e=>{
     const c=C.find(x=>x.id===e.concept_id), col=typeColors(e.type);
@@ -704,7 +718,7 @@ function buildHeatmap(){
   // Mappa data ISO → tipo entry
   const entryMap={};
   E.forEach(e=>{
-    const key=new Date(e.created_at).toISOString().split('T')[0];
+    const key=localKey(e.created_at);
     if(!entryMap[key]) entryMap[key]=e.type;
   });
 
@@ -723,7 +737,7 @@ function buildHeatmap(){
   while(cur<=today){
     const week=[];
     for(let d=0;d<7;d++){
-      const key=cur.toISOString().split('T')[0];
+      const key=localKey(cur);
       week.push({key,type:entryMap[key]||null,future:cur>today,isToday:key===todayKey,date:new Date(cur)});
       cur.setDate(cur.getDate()+1);
     }
@@ -880,7 +894,6 @@ function viewStats(){
 
   h+=`<div style="text-align:center;margin-top:1.5rem;display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
     <button class="reset-btn" onclick="resetAll()">Reset tutti i dati</button>
-    <button class="reset-btn" onclick="showDebug()" style="color:var(--hint)">Debug Supabase</button>
   </div>`;
   h+=`<div class="card" style="margin-top:1.25rem">
     <p class="section-label">Esporta i tuoi dati</p>
@@ -1001,25 +1014,6 @@ window.randomConcept=async()=>{
   await sb.from('daily_log').upsert({user_id:user.id, date:isoToday(), concept_id:pick.id});
   todayConceptId = pick.id;
   render();
-};
-
-window.showDebug=async()=>{
-  const {data:dl,error:e1} = await sb.from('daily_log').select('*').eq('user_id',user.id).order('date',{ascending:false}).limit(5);
-  const {data:cr,error:e2} = await sb.from('concept_reviews').select('*').eq('user_id',user.id).limit(5);
-  const {data:cn,error:e3} = await sb.from('concept_notes').select('count').eq('user_id',user.id);
-  let msg = `── daily_log (ultimi 5) ──\n`;
-  if(e1) msg+=`ERRORE: ${e1.message}\n`;
-  else if(!dl?.length) msg+=`Tabella vuota\n`;
-  else dl.forEach(r=>msg+=`${r.date}: concept_id=${r.concept_id}\n`);
-  msg+=`\n── concept_reviews (prime 5) ──\n`;
-  if(e2) msg+=`ERRORE: ${e2.message}\n`;
-  else if(!cr?.length) msg+=`Tabella vuota\n`;
-  else cr.forEach(r=>msg+=`concept_id=${r.concept_id}: next=${r.next_review}, interval=${r.interval_days}d\n`);
-  msg+=`\n── concept_notes ──\n`;
-  if(e3) msg+=`ERRORE: ${e3.message}\n`;
-  else msg+=`OK\n`;
-  msg+=`\nConcetto oggi: ${todayConceptId} (${C.find(c=>c.id===todayConceptId)?.t||'?'})\nCR in memoria: ${Object.keys(CR).length} concetti`;
-  alert(msg);
 };
 
 window.setLogSort=s=>{UI.logSort=s; render();};
