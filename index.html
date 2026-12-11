@@ -135,6 +135,8 @@
     line-height: 1.65; margin-top: 12px; outline: none; transition: border-color 0.15s;
   }
   textarea:focus { border-color: var(--accent); }
+  /* Le ricerche hanno già la loro × : nascondo quella del browser per non averne due */
+  input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
   /* Campo di scrittura: si allarga quando lo tocchi e cresce mentre scrivi */
   textarea.autogrow { resize: none; overflow: hidden; transition: min-height 0.2s ease; }
   #log-txt { min-height: 120px; }
@@ -293,7 +295,7 @@ let C=[], user=null;
 let P={xp:0,streak:0,total:0};  // calcolato dalle entries, vedi refreshStats()
 let E=[], CR={}, N={};  // N: mappa concept_id → array di note
 let todayConceptId=null;
-let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',gdraft:['','',''],guided:false,loadedDay:null,push:'unknown',filterTag:null,logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
+let UI={view:'today',logType:'Insight',flash:null,flashErr:false,authError:'',authSuccess:'',syncing:false,editing:false,editDraft:null,draft:'',noteDraft:'',gdraft:['','',''],guided:false,loadedDay:null,push:'unknown',filterTag:null,libSearch:'',logSearch:'',logFilter:'tutti',logSort:'date_desc',noteOpen:null};
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 const lv = xp => LEVELS.find(l=>xp>=l.min&&xp<l.max)||LEVELS[4];
@@ -772,17 +774,50 @@ function renderNotesSection(conceptId){
   </div>`;
 }
 
+// Ricerca che ignora maiuscole e accenti: "antifragilita" trova "Antifragilità"
+const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+// Evidenzia le corrispondenze (anche senza accenti) e restituisce HTML sicuro
+function hiNorm(text, q){
+  text = String(text ?? '');
+  if(!q) return escHtml(text);
+  const map = []; let n = '';
+  [...text].forEach((ch, i) => { for(const c of norm(ch)){ n += c; map.push(i); } });
+  const chars = [...text]; let out = '', last = 0, from = 0, k;
+  while((k = n.indexOf(q, from)) !== -1){
+    const a = map[k], b = map[k + q.length - 1] + 1;
+    if(a >= last){ out += escHtml(chars.slice(last, a).join('')) + '<mark style="background:#FFF3CD;border-radius:2px;padding:0 1px">' + escHtml(chars.slice(a, b).join('')) + '</mark>'; last = b; }
+    from = k + q.length;
+  }
+  return out + escHtml(chars.slice(last).join(''));
+}
+// Un concetto corrisponde se la ricerca compare in titolo, autore, libro, testo, sfida, tag o nelle tue note
+function conceptMatches(c, q){
+  if(!q) return true;
+  const hay = [c.t, c.a, c.b, c.d, c.ch, ...c.tags, ...(N[c.id]||[]).map(n => n.text)].map(norm).join(' \u0001 ');
+  return q.split(/\s+/).filter(Boolean).every(w => hay.includes(w));   // più parole = tutte devono comparire
+}
+
 function viewLibrary(){
   // Tutti i tag unici, ordinati per frequenza
   const tagCount = {};
   C.forEach(c => c.tags.forEach(t => tagCount[t] = (tagCount[t]||0)+1));
   const allTags = Object.entries(tagCount).sort((a,b)=>b[1]-a[1]).map(([t])=>t);
 
-  const filtered = UI.filterTag ? C.filter(c=>c.tags.includes(UI.filterTag)) : C;
+  const q = norm(UI.libSearch.trim());
+  const filtered = C.filter(c => (!UI.filterTag || c.tags.includes(UI.filterTag)) && conceptMatches(c, q));
+  // Per l'evidenziazione si usa la frase intera solo se è una parola sola
+  const hq = q.includes(' ') ? '' : q;
   const authors = [...new Set(filtered.map(c=>c.a))];
   const alreadyLoggedToday = loggedToday();
 
-  let h = `<div style="margin-bottom:1.25rem">`;
+  let h = `<div style="margin-bottom:12px;position:relative">
+    <input id="lib-search" type="search" placeholder="Cerca concetto, autore, libro, parola..." autocomplete="off"
+      value="${escHtml(UI.libSearch)}" oninput="updateLibSearch(this.value)" aria-label="Cerca nella Libreria"
+      style="width:100%;padding:10px 36px 10px 36px;border:0.5px solid var(--border-md);border-radius:var(--r-md);font-family:var(--font-body);font-size:16px;background:var(--bg);color:var(--text);outline:none;">
+    <span style="position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--hint);pointer-events:none">⌕</span>
+    ${UI.libSearch?`<button onclick="updateLibSearch('')" aria-label="Cancella ricerca" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;color:var(--hint);font-size:18px;line-height:1;padding:4px 6px">×</button>`:''}
+  </div>`;
+  h += `<div style="margin-bottom:1.25rem">`;
   h += `<p class="section-label" style="margin-bottom:8px">Filtra per tema</p>`;
   h += `<div class="tag-row">`;
   h += `<button class="tag-filter${!UI.filterTag?' on':''}" onclick="setTagFilter(null)">Tutti (${C.length})</button>`;
@@ -792,13 +827,17 @@ function viewLibrary(){
   });
   h += `</div></div>`;
 
+  if(q || UI.filterTag){
+    h += `<p style="font-size:13px;color:var(--muted);margin-bottom:4px">${filtered.length} di ${C.length} concetti${(q&&UI.filterTag)?` · tema «${escHtml(UI.filterTag)}»`:''}</p>`;
+  }
   if(!filtered.length){
-    h += `<div class="empty"><p>Nessun concetto</p><p>Nessun concetto con il tag selezionato.</p></div>`;
+    h += `<div class="empty"><p>Nessun concetto trovato</p><p style="font-size:13px">${q?`Nessun risultato per «${escHtml(UI.libSearch.trim())}»${UI.filterTag?` nel tema «${escHtml(UI.filterTag)}»`:''}.`:'Nessun concetto con il tag selezionato.'}</p>
+      <button class="link-btn" style="margin-top:8px" onclick="clearLibFilters()">Mostra tutti i concetti</button></div>`;
     return h;
   }
 
   authors.forEach(author => {
-    h += `<p class="author-header">${author}</p>`;
+    h += `<p class="author-header">${hiNorm(author, hq)}</p>`;
     filtered.filter(c=>c.a===author).forEach(c => {
       const n = E.filter(e=>e.concept_id===c.id).length;
       const rev = CR[c.id];
@@ -814,7 +853,7 @@ function viewLibrary(){
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:7px">
           <div style="flex:1;min-width:0">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px">
-              <p style="font-size:15px;font-weight:500">${c.t}</p>
+              <p style="font-size:15px;font-weight:500">${hiNorm(c.t, hq)}</p>
               ${n>0?`<span class="count-badge">${n} entr${n===1?'y':'ies'}</span>`:''}
               ${reviewHint}
             </div>
@@ -822,7 +861,7 @@ function viewLibrary(){
           </div>
           ${!isToday && !alreadyLoggedToday ? `<button onclick="trainOnConcept(${c.id})" style="flex-shrink:0;background:none;border:0.5px solid var(--border-md);cursor:pointer;color:var(--muted);font-size:12px;padding:5px 10px;border-radius:var(--r-md);font-family:var(--font-body);white-space:nowrap">Allenami →</button>` : ''}
         </div>
-        <p style="font-size:13px;line-height:1.7;margin-bottom:8px">${c.d}</p>
+        <p style="font-size:13px;line-height:1.7;margin-bottom:8px">${hiNorm(c.d, hq)}</p>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <div>${c.tags.map(t=>`<span class="tag" style="cursor:pointer" onclick="setTagFilter(${jsArg(t)})">${escHtml(t)}</span>`).join('')}</div>
           ${UI.noteOpen!==c.id?`<button class="link-btn" onclick="openNote(${c.id})">+ Nota${(N[c.id]||[]).length?` (${N[c.id].length})`:''}</button>`:''}
@@ -1196,6 +1235,16 @@ window.submitEntry=async()=>{
   flash(`${type} registrata! Streak: ${P.streak} ${P.streak===1?'giorno':'giorni'}.`, false, 3500);
   celebrate(before, xpGain);
 };
+
+window.updateLibSearch=val=>{
+  UI.libSearch=val;
+  if(UI.view==='library'){
+    render();
+    const input=document.getElementById('lib-search');
+    if(input){ input.focus(); input.setSelectionRange(val.length,val.length); }
+  }
+};
+window.clearLibFilters=()=>{ UI.libSearch=''; UI.filterTag=null; render(); };
 
 window.updateLogSearch=val=>{
   UI.logSearch=val;
