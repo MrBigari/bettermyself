@@ -2,8 +2,8 @@ name: Promemoria serale
 
 on:
   schedule:
-    # GitHub usa l'orario UTC: due orari coprono sia l'ora legale (18:30 UTC) sia l'ora solare (19:30 UTC).
-    # Lo script invia solo dalle 20:00 italiane in poi e al massimo una volta al giorno.
+    # Riserva: lo scheduler di GitHub può ritardare di molte ore. L'avvio puntuale arriva da Supabase
+    # (vedi supabase/cron_promemoria.sql). Lo script invia solo dopo le 20:00 italiane e una volta al giorno.
     - cron: '30 18 * * *'
     - cron: '30 19 * * *'
   workflow_dispatch:
